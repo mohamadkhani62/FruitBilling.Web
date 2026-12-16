@@ -1,4 +1,4 @@
-﻿@model FruitBilling.Web.Models.FruitExitPermit
+@model FruitBilling.Web.Models.FruitExitPermit
 @inject FruitBilling.Web.Services.IPermissionService PermissionService
 @inject Microsoft.AspNetCore.Identity.UserManager<Microsoft.AspNetCore.Identity.IdentityUser> UserManager
 
@@ -16,7 +16,7 @@
     bool canEditFarm = perms.GetValueOrDefault("FarmId") && !lockAll;
     bool canEditPlot = perms.GetValueOrDefault("PlotId") && !lockAll;
     bool canEditBasketCount = perms.GetValueOrDefault("BasketCount") && !lockAll;
-    bool canEditProduct = perms.GetValueOrDefault("ProductType") && !lockAll;
+    bool canEditVariety = perms.GetValueOrDefault("VarietyId") && !lockAll;
     bool canEditHarvest = perms.GetValueOrDefault("HarvestMethod") && !lockAll;
     bool canEditBasketType = perms.GetValueOrDefault("BasketType") && !lockAll;
     bool canEditDestination = perms.GetValueOrDefault("Destination") && !lockAll;
@@ -104,7 +104,7 @@
             </div>
             <div class="col-md-4 mb-3">
                 <label asp-for="Date" class="form-label"></label>
-                <input asp-for="Date" class="form-control @(canEditDate ? "" : "readonly-field")" readonly="@(!canEditDate)" />
+                <input asp-for="Date" class="form-control persian-datepicker @(canEditDate ? "" : "readonly-field")" readonly="@(!canEditDate)" />
             </div>
             <div class="col-md-4 mb-3">
                 <label asp-for="BasketCount" class="form-label"></label>
@@ -146,7 +146,7 @@
                 <label asp-for="ContractorName" class="form-label"></label>
                 <input asp-for="ContractorName" class="form-control @(canEditContractor ? "" : "readonly-field")" readonly="@(!canEditContractor)" />
             </div>
-            @if (!canEditProduct)
+            @if (!canEditVariety)
             {
                 <input type="hidden" asp-for="VarietyId" />
             }
@@ -162,17 +162,17 @@
                     <tr>
                         <td>
                             <input type="hidden" asp-for="Items[i].Id" />
-                            <select asp-for="Items[i].VarietyId" asp-items="ViewBag.VarietyList" class="form-select" disabled="@(!canEditProduct)">
+                            <select asp-for="Items[i].VarietyId" asp-items="ViewBag.VarietyList" class="form-select" disabled="@(!canEditVariety)">
                                 <option value="">-- انتخاب محصول - رقم --</option>
                             </select>
-                            @if (!canEditProduct) { <input type="hidden" asp-for="Items[i].VarietyId" /> }
+                            @if (!canEditVariety) { <input type="hidden" asp-for="Items[i].VarietyId" /> }
                         </td>
                         <td><input asp-for="Items[i].BasketCount" type="number" min="1" class="form-control" readonly="@(!canEditBasketCount)" /></td>
                         <td><input asp-for="Items[i].BasketType" class="form-control" readonly="@(!canEditBasketType)" /></td>
                         <td><input asp-for="Items[i].HarvestMethod" class="form-control" readonly="@(!canEditHarvest)" /></td>
                         <td>
                             <span class="badge bg-secondary">@(Model.Items[i].BasculTickets?.Count ?? 0) قبض</span>
-                            @if (canEditProduct && canEditBasketCount && !lockAll && (Model.Items[i].BasculTickets?.Count ?? 0) == 0)
+                            @if (canEditVariety && canEditBasketCount && !lockAll && (Model.Items[i].BasculTickets?.Count ?? 0) == 0)
                             {
                                 <button type="button" class="btn btn-outline-danger btn-sm remove-farm-item">حذف</button>
                             }
@@ -182,7 +182,7 @@
                 </tbody>
             </table>
         </div>
-        @if (canEditProduct && canEditBasketCount && !lockAll)
+        @if (canEditVariety && canEditBasketCount && !lockAll)
         {
             <div class="d-flex justify-content-start my-2">
                 <button type="button" id="addFarmItem" class="btn btn-outline-success btn-sm">➕ افزودن ردیف رقم</button>

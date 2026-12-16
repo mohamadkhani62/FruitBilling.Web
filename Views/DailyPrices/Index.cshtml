@@ -1,0 +1,97 @@
+﻿@model List<DailyPrice>
+@{
+    ViewData["Title"] = "نرخ روز محصول";
+    bool canEdit = User.IsInRole("Manager") || User.IsInRole("SalesManager");
+    string today = (string)ViewBag.Today;
+}
+<style>
+    body { direction: rtl; font-family: Tahoma; }
+</style>
+
+<h2>💵 نرخ روز محصول (ریال بر کیلوگرم)</h2>
+
+@if (TempData["Msg"] != null)
+{
+    <div class="alert alert-success">@TempData["Msg"]</div>
+}
+@if (TempData["Warning"] != null)
+{
+    <div class="alert alert-warning" style="font-weight:bold;">⚠️ @TempData["Warning"]</div>
+}
+
+@if (canEdit)
+{
+    <form asp-action="Create" method="post" class="card p-3 mb-3">
+        @Html.AntiForgeryToken()
+        <h6>➕ ثبت نرخ</h6>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-2"><label class="form-label small mb-1">تاریخ</label><input name="date" value="@today" class="form-control" dir="ltr" required /></div>
+            <div class="col-md-3">
+                <label class="form-label small mb-1">محصول</label>
+                <select name="productId" class="form-select" asp-items="(List<SelectListItem>)ViewBag.Products" required>
+                    <option value="">-- انتخاب --</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label small mb-1">درجه (اختیاری)</label>
+                <input name="grade" list="gradeList" class="form-control" maxlength="50" />
+                <datalist id="gradeList">
+                    @foreach (var g in (List<string>)ViewBag.Grades)
+                    {
+                        <option value="@g"></option>
+                    }
+                </datalist>
+            </div>
+            <div class="col-md-2"><label class="form-label small mb-1">نرخ (ریال/kg)</label><input name="pricePerKg" type="number" step="1" min="1" class="form-control" dir="ltr" required /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">توضیح</label><input name="note" class="form-control" maxlength="300" /></div>
+            <div class="col-md-1"><button class="btn btn-primary w-100">ثبت</button></div>
+        </div>
+        <div class="small text-muted mt-2">اگر درجه را خالی بگذارید، نرخ برای همه‌ی درجه‌های آن محصول در آن روز است؛ نرخ مخصوص یک درجه بر نرخ عمومی اولویت دارد.</div>
+    </form>
+}
+
+<form method="get" class="card p-3 mb-3" style="background:#f8f9fa;">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-2"><label class="form-label small mb-1">از تاریخ</label><input name="fromDate" value="@ViewBag.FromDate" class="form-control form-control-sm" dir="ltr" /></div>
+        <div class="col-md-2"><label class="form-label small mb-1">تا تاریخ</label><input name="toDate" value="@ViewBag.ToDate" class="form-control form-control-sm" dir="ltr" /></div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">محصول</label>
+            <select name="productId" class="form-select form-select-sm" asp-items="(List<SelectListItem>)ViewBag.Products">
+                <option value="">همه</option>
+            </select>
+        </div>
+        <div class="col-md-2"><button class="btn btn-primary btn-sm w-100">فیلتر</button></div>
+    </div>
+</form>
+
+<table class="table table-bordered table-hover bg-white">
+    <thead class="table-light">
+        <tr><th>تاریخ</th><th>محصول</th><th>درجه</th><th>نرخ (ریال/kg)</th><th>توضیح</th>@if (canEdit) { <th>عملیات</th> }</tr>
+    </thead>
+    <tbody>
+        @if (!Model.Any())
+        {
+            <tr><td colspan="6" class="text-muted">نرخی ثبت نشده است.</td></tr>
+        }
+        @foreach (var d in Model)
+        {
+            <tr>
+                <td>@d.Date</td>
+                <td>@d.Product?.Name</td>
+                <td>@(string.IsNullOrWhiteSpace(d.Grade) ? "همه‌ی درجه‌ها" : d.Grade)</td>
+                <td>@d.PricePerKg.ToString("N0")</td>
+                <td>@d.Note</td>
+                @if (canEdit)
+                {
+                    <td>
+                        <a asp-action="Edit" asp-route-id="@d.Id" class="btn btn-sm btn-primary">✏️</a>
+                        <form asp-action="Delete" asp-route-id="@d.Id" method="post" style="display:inline" onsubmit="return confirm('این نرخ حذف شود؟');">
+                            @Html.AntiForgeryToken()
+                            <button class="btn btn-sm btn-danger">🗑</button>
+                        </form>
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>

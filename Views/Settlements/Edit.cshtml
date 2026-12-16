@@ -1,0 +1,289 @@
+﻿@model SalesSettlement
+@using FruitBilling.Web.Services
+@{
+    ViewData["Title"] = "صافی فروش";
+    bool canEdit = (bool)ViewBag.CanEdit;
+    bool canConfirm = (bool)ViewBag.CanConfirm;
+    bool paymentLocked = (bool)ViewBag.PaymentLocked;
+    bool isManager = User.IsInRole("Manager");
+    var warnings = (List<string>)ViewBag.Warnings;
+    string type = FruitBilling.Web.Models.SortingMovement.CanonicalSaleType(Model.SaleType) ?? "";
+    bool isMarket = type == FruitBilling.Web.Models.SortingMovement.Market;
+    bool isGift = type == FruitBilling.Web.Models.SortingMovement.Gift;
+    var lines = Model.Lines.OrderBy(l => l.Id).ToList();
+    var state = SettlementCalculator.PayState(Model);
+
+    string N(decimal? v) => v.HasValue ? v.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "";
+    string F0(decimal v) => v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    string F1(decimal v) => v.ToString("N1", System.Globalization.CultureInfo.InvariantCulture);
+    decimal weightBase = isMarket ? Model.MarketWeight : Model.OriginWeight;
+}
+<style>
+    body { direction: rtl; font-family: Tahoma; }
+    .st-box { background: #fff; border: 1px solid #e3e6ea; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .st-box h5 { color: #166534; border-bottom: 2px solid #e8f5ec; padding-bottom: 6px; margin-bottom: 12px; }
+    .st-lines th { background: #e3f2fd; white-space: nowrap; font-size: 13px; }
+    .st-lines td { font-size: 13px; vertical-align: middle; }
+</style>
+
+<h2>🧾 صافی فروش @(string.IsNullOrWhiteSpace(Model.SettlementNumber) ? "" : "شماره " + Model.SettlementNumber)</h2>
+
+@if (TempData["Msg"] != null)
+{
+    <div class="alert alert-success">@TempData["Msg"]</div>
+}
+@if (TempData["Warning"] != null)
+{
+    <div class="alert alert-warning" style="font-weight:bold;">⚠️ @TempData["Warning"]</div>
+}
+@if (warnings.Count > 0)
+{
+    <div class="alert alert-warning">
+        <b>هشدارها:</b>
+        <ul class="mb-0">
+            @foreach (var w in warnings)
+            {
+                <li>@w</li>
+            }
+        </ul>
+    </div>
+}
+
+<form asp-action="Edit" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="Id" value="@Model.Id" />
+
+    <div class="st-box">
+        <h5>اطلاعات محموله — نوع فروش: <span class="text-primary">@Model.SaleType</span></h5>
+        <div class="row g-3">
+            <div class="col-md-3">
+                <label class="form-label">شماره صافی</label>
+                <input name="SettlementNumber" value="@Model.SettlementNumber" class="form-control" disabled="@(!canEdit)" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">تاریخ صافی</label>
+                <input name="SettlementDate" value="@Model.SettlementDate" class="form-control" placeholder="1405/08/27" dir="ltr" disabled="@(!canEdit)" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">بارفروش / خریدار</label>
+                <select name="BuyerId" class="form-select" asp-items="(List<SelectListItem>)ViewBag.BuyerItems" disabled="@(!canEdit)">
+                    <option value="">-- انتخاب --</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">پلاک</label>
+                <input name="VehiclePlate" value="@Model.VehiclePlate" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">شماره بارنامه</label>
+                <input name="WaybillNumber" value="@Model.WaybillNumber" class="form-control" disabled="@(!canEdit)" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">تاریخ خروج از مبدا</label>
+                <input name="ExitDate" value="@Model.ExitDate" class="form-control" placeholder="1405/08/27" dir="ltr" disabled="@(!canEdit)" />
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">شماره مجوز خروج</label>
+                <input name="ExitAuthorizationNumber" value="@Model.ExitAuthorizationNumber" class="form-control" disabled="@(!canEdit)" />
+                <div class="form-text">پس از تأیید فروش همه‌ی برگه‌ها ثبت می‌شود (برای هدیه هم لازم است).</div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">توضیحات</label>
+                <input name="Notes" value="@Model.Notes" class="form-control" maxlength="500" disabled="@(!canEdit)" />
+            </div>
+        </div>
+    </div>
+
+    <div class="st-box">
+        <h5>ردیف‌ها (برگه‌های سورتینگ)</h5>
+        <div class="table-responsive">
+            <table class="table table-bordered table-hover st-lines text-center mb-0">
+                <thead>
+                    <tr>
+                        <th>برگه</th>
+                        <th>محصول</th>
+                        <th>درجه</th>
+                        <th>تعداد سبد</th>
+                        <th>وزن مبدا (kg)</th>
+                        @if (isMarket)
+                        {
+                            <th>وزن میدان (kg)</th>
+                        }
+                        @if (!isGift)
+                        {
+                            <th>فی (ریال/kg)</th>
+                        }
+                        <th>مبلغ فروش</th>
+                        @if (isMarket)
+                        {
+                            <th>کمیسیون</th>
+                            <th>سایر هزینه‌ها (سهم)</th>
+                        }
+                        <th>صافی</th>
+                        @if (isMarket)
+                        {
+                            <th>افت (kg)</th>
+                            <th>افت %</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (int i = 0; i < lines.Count; i++)
+                    {
+                        var l = lines[i];
+                        <tr>
+                            <td>@l.Permit?.PermitNumber<input type="hidden" name="Lines[@i].Id" value="@l.Id" /></td>
+                            <td>@l.Permit?.ProductType</td>
+                            <td>@l.Permit?.Grade</td>
+                            <td>@l.BasketCount</td>
+                            <td>@F1(l.OriginWeight)</td>
+                            @if (isMarket)
+                            {
+                                <td><input type="number" step="0.1" min="0" name="Lines[@i].MarketWeight" value="@N(l.MarketWeight)" class="form-control form-control-sm" style="min-width:110px" dir="ltr" disabled="@(!canEdit)" /></td>
+                            }
+                            @if (!isGift)
+                            {
+                                <td><input type="number" step="1" min="0" name="Lines[@i].PricePerKg" value="@N(l.PricePerKg)" class="form-control form-control-sm" style="min-width:110px" dir="ltr" disabled="@(!canEdit)" /></td>
+                            }
+                            else
+                            {
+                                <input type="hidden" name="Lines[@i].PricePerKg" value="0" />
+                            }
+                            <td>@F0(l.GrossAmount)</td>
+                            @if (isMarket)
+                            {
+                                <td>@F0(l.CommissionAmount)</td>
+                                <td>@F0(l.OtherCostsShare)</td>
+                            }
+                            <td><b>@F0(l.NetAmount)</b></td>
+                            @if (isMarket)
+                            {
+                                <td>@F1(l.LossKg)</td>
+                                <td>@l.LossPercent.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        @if (type == FruitBilling.Web.Models.SortingMovement.Cash)
+        {
+            <div class="form-text mt-2">برای فروش نقدی اگر فی را خالی (یا صفر) بگذارید، از «نرخ روز محصول» همان تاریخ و محصول پر می‌شود.</div>
+        }
+    </div>
+
+    @if (isMarket)
+    {
+        <div class="st-box">
+            <h5>هزینه‌ها (ریال)</h5>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">درصد کمیسیون (٪)</label>
+                    <input type="number" step="0.01" min="0" max="100" name="CommissionPercent" value="@N(Model.CommissionPercent)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                    <div class="form-text">اگر درصد وارد شود مبلغ کمیسیون از آن محاسبه می‌شود.</div>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">مبلغ کمیسیون (اگر درصد خالی است)</label>
+                    <input type="number" step="1" min="0" name="CommissionAmount" value="@N(Model.CommissionAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">کرایه حمل</label>
+                    <input type="number" step="1" min="0" name="FreightAmount" value="@N(Model.FreightAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">کارگری / تخلیه</label>
+                    <input type="number" step="1" min="0" name="LaborAmount" value="@N(Model.LaborAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">عوارض</label>
+                    <input type="number" step="1" min="0" name="TollsAmount" value="@N(Model.TollsAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">وجه بسته</label>
+                    <input type="number" step="1" min="0" name="PackagingAmount" value="@N(Model.PackagingAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">سایر هزینه‌ها</label>
+                    <input type="number" step="1" min="0" name="OtherAmount" value="@N(Model.OtherAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label">صافی چاپ‌شده در برگه‌ی میدان (برای مقایسه)</label>
+                    <input type="number" step="1" min="0" name="PrintedNetAmount" value="@N(Model.PrintedNetAmount)" class="form-control" dir="ltr" disabled="@(!canEdit)" />
+                </div>
+            </div>
+            <div class="form-text mt-2">کمیسیون به نسبت مبلغ فروش و بقیه‌ی هزینه‌ها به نسبت وزن میدان بین ردیف‌ها تقسیم می‌شود.</div>
+        </div>
+    }
+
+    <div class="st-box">
+        <h5>خلاصه‌ی محاسبه (پس از هر ذخیره به‌روز می‌شود)</h5>
+        <div class="row g-3 text-center">
+            <div class="col-6 col-md-2"><div class="small text-muted">مبلغ فروش</div><div class="fw-bold">@F0(Model.GrossAmount)</div></div>
+            <div class="col-6 col-md-2"><div class="small text-muted">مجموع هزینه‌ها</div><div class="fw-bold">@F0(Model.TotalCosts)</div></div>
+            <div class="col-6 col-md-2"><div class="small text-muted">صافی کل</div><div class="fw-bold text-success">@F0(Model.NetAmount)</div></div>
+            <div class="col-6 col-md-2"><div class="small text-muted">قیمت صافی هر کیلو</div><div class="fw-bold">@(weightBase > 0 ? F0(Model.NetAmount / weightBase) : "—")</div></div>
+            <div class="col-6 col-md-2"><div class="small text-muted">وزن مبدا</div><div class="fw-bold">@F1(Model.OriginWeight)</div></div>
+            @if (isMarket)
+            {
+                <div class="col-6 col-md-2">
+                    <div class="small text-muted">افت کل</div>
+                    <div class="fw-bold">@(Model.MarketWeight > 0 && Model.OriginWeight > 0 ? F1(Model.OriginWeight - Model.MarketWeight) + " kg (" + ((Model.OriginWeight - Model.MarketWeight) * 100m / Model.OriginWeight).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%)" : "—")</div>
+                </div>
+            }
+        </div>
+    </div>
+
+    @if (!isGift)
+    {
+        <div class="st-box">
+            <h5>واریزی</h5>
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <label class="form-label">تاریخ واریزی</label>
+                    <input name="PaymentDate" value="@Model.PaymentDate" class="form-control" placeholder="1405/08/27" dir="ltr" disabled="@(!canEdit || paymentLocked)" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">شماره پیگیری واریزی</label>
+                    <input name="PaymentTrackingNumber" value="@Model.PaymentTrackingNumber" class="form-control" dir="ltr" disabled="@(!canEdit || paymentLocked)" />
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">وضعیت</label>
+                    <div class="form-control-plaintext">
+                        <span class="badge @(state == "confirmed" ? "bg-success" : state == "pending" ? "bg-warning text-dark" : "bg-danger")">@SettlementCalculator.PayLabel(state)</span>
+                        @if (Model.PaymentConfirmedAt != null)
+                        {
+                            <span class="small text-muted"> — @Model.PaymentConfirmedBy</span>
+                        }
+                    </div>
+                    @if (paymentLocked)
+                    {
+                        <div class="form-text">پس از تأیید حسابدار فقط مدیر می‌تواند این بخش را تغییر دهد.</div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <div class="mb-4">
+        @if (canEdit)
+        {
+            <button class="btn btn-primary">💾 ذخیره و محاسبه</button>
+        }
+        <a asp-action="Index" asp-route-cycleId="@(Model.HarvestCycleId ?? 0)" asp-route-focusId="@Model.Id" class="btn btn-secondary">بازگشت به لیست</a>
+    </div>
+</form>
+
+@if (!isGift && canConfirm && state == "pending")
+{
+    <form asp-action="ConfirmPayment" asp-route-id="@Model.Id" method="post" class="d-inline" onsubmit="return confirm('شماره پیگیری واریزی تأیید شود؟');">
+        @Html.AntiForgeryToken()
+        <button class="btn btn-success">✅ تأیید شماره پیگیری (حسابدار)</button>
+    </form>
+}
+@if (!isGift && isManager && state == "confirmed")
+{
+    <form asp-action="UnconfirmPayment" asp-route-id="@Model.Id" method="post" class="d-inline" onsubmit="return confirm('تأیید واریزی برداشته شود؟');">
+        @Html.AntiForgeryToken()
+        <button class="btn btn-outline-danger">↩️ برداشتن تأیید</button>
+    </form>
+}

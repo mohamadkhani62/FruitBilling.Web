@@ -1,10 +1,11 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - شرکت کشت و صنعت</title>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="~/lib/azar-datepicker/datepicker.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/header.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/FruitBilling.Web.styles.css" asp-append-version="true" />
@@ -16,9 +17,10 @@
     bool isAuth = User.Identity?.IsAuthenticated == true;
     bool isManager = User.IsInRole("Manager");
     bool isSales = User.IsInRole("SalesManager");
+    bool isAccountant = User.IsInRole("Accountant");
     string userName = User.Identity?.Name ?? "";
     string initial = userName.Length > 0 ? userName.Substring(0, 1).ToUpperInvariant() : "؟";
-    string roleLabel = isManager ? "مدیر" : isSales ? "مدیر فروش" : "کاربر";
+    string roleLabel = isManager ? "مدیر" : isSales ? "مدیر فروش" : isAccountant ? "حسابدار" : "کاربر";
 
     string Active(params string[] names) => names.Contains(ctrl) ? "active" : "";
 
@@ -29,6 +31,7 @@
     string actFarms = isMapPage ? "active" : Active("farm", "farms", "plots", "treerows", "roads");
     string actBase = Active("categories", "products", "productvarieties", "harvestcycles", "yieldestimates");
     string actAdmin = Active("roles", "users");
+    string actFin = Active("settlements", "dailyprices", "buyers", "settlementsettings");
 }
     <header class="app-header">
         <nav class="navbar navbar-expand-lg navbar-dark app-navbar">
@@ -70,6 +73,22 @@
                                     <li><a class="dropdown-item" href="/FruitRecords">🧾 بارنامه‌ها</a></li>
                                 </ul>
                             </li>
+
+                            @if (isManager || isSales || isAccountant)
+                            {
+                                <li class="nav-item dropdown">
+                                    <a class="nav-link dropdown-toggle @actFin" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">💰 مالی</a>
+                                    <ul class="dropdown-menu dropdown-menu-end">
+                                        <li><a class="dropdown-item" asp-controller="Settlements" asp-action="Index">🧾 صافی فروش</a></li>
+                                        <li><a class="dropdown-item" asp-controller="DailyPrices" asp-action="Index">💵 نرخ روز محصول</a></li>
+                                        <li><a class="dropdown-item" asp-controller="Buyers" asp-action="Index">🏪 بارفروش‌ها</a></li>
+                                        @if (isManager)
+                                        {
+                                            <li><a class="dropdown-item" asp-controller="SettlementSettings" asp-action="Index">⚙️ تنظیمات صافی</a></li>
+                                        }
+                                    </ul>
+                                </li>
+                            }
 
                             <li class="nav-item dropdown">
                                 <a class="nav-link dropdown-toggle @actFarms" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">🗺️ مزارع و نقشه</a>
@@ -151,6 +170,8 @@
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/lib/azar-datepicker/datepicker.min.js"></script>
+    <script src="~/js/persian-datepicker-init.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

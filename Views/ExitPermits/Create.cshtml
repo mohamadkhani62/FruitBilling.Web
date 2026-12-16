@@ -1,4 +1,4 @@
-﻿@model FruitBilling.Web.Models.FruitExitPermit
+@model FruitBilling.Web.Models.FruitExitPermit
 @inject FruitBilling.Web.Services.IPermissionService PermissionService
 @inject Microsoft.AspNetCore.Identity.UserManager<Microsoft.AspNetCore.Identity.IdentityUser> UserManager
 
@@ -26,7 +26,9 @@
     bool canEditPermitNumber = perms.GetValueOrDefault("PermitNumber");
     bool canEditDate = perms.GetValueOrDefault("Date");
     bool canEditBasketCount = perms.GetValueOrDefault("BasketCount");
-    bool canEditProduct = perms.GetValueOrDefault("ProductType"); // این دسترسی روی فیلد رقم و محصول اعمال می‌شود
+    bool canEditFarm = perms.GetValueOrDefault("FarmId");
+    bool canEditPlot = perms.GetValueOrDefault("PlotId");
+    bool canEditVariety = perms.GetValueOrDefault("VarietyId"); // این دسترسی روی فیلد رقم و محصول اعمال می‌شود
     bool canEditHarvest = perms.GetValueOrDefault("HarvestMethod");
     bool canEditBasketType = perms.GetValueOrDefault("BasketType");
     bool canEditDestination = perms.GetValueOrDefault("Destination");
@@ -91,7 +93,7 @@
             </div>
             <div class="col-md-4 mb-3">
                 <label asp-for="Date" class="form-label"></label>
-                <input asp-for="Date" class="form-control @(canEditDate ? "" : "readonly-field")"
+                <input asp-for="Date" class="form-control persian-datepicker @(canEditDate ? "" : "readonly-field")"
                        readonly="@(!canEditDate)" placeholder="1404/08/18" />
             </div>
 
@@ -109,8 +111,8 @@
         <div class="row">
             <div class="col-md-4 mb-3">
                 <label class="form-label">مزرعه *</label>
-                <input name="farmNameInput" class="form-control @(canEditProduct ? "" : "readonly-field")"
-                       list="farmList" placeholder="انتخاب یا تایپ نام مزرعه..." value="@ViewBag.FarmNameInput" readonly="@(!canEditProduct)" required />
+                <input name="farmNameInput" class="form-control @(canEditFarm ? "" : "readonly-field")"
+                       list="farmList" placeholder="انتخاب یا تایپ نام مزرعه..." value="@ViewBag.FarmNameInput" readonly="@(!canEditFarm)" required />
                 <datalist id="farmList">
                     @if (ViewBag.Farms != null)
                     {
@@ -123,8 +125,8 @@
             </div>
             <div class="col-md-4 mb-3">
                 <label class="form-label">قطعه *</label>
-                <input name="plotNameInput" class="form-control @(canEditProduct ? "" : "readonly-field")"
-                       list="plotList" placeholder="انتخاب یا تایپ نام قطعه..." value="@ViewBag.PlotNameInput" readonly="@(!canEditProduct)" required />
+                <input name="plotNameInput" class="form-control @(canEditPlot ? "" : "readonly-field")"
+                       list="plotList" placeholder="انتخاب یا تایپ نام قطعه..." value="@ViewBag.PlotNameInput" readonly="@(!canEditPlot)" required />
                 <datalist id="plotList">
                     @if (ViewBag.Plots != null)
                     {
@@ -142,7 +144,7 @@
                     <div class="row border rounded p-3 mb-2 permit-item">
                         <div class="col-md-7 mb-2">
                             <label class="form-label">محصول / رقم</label>
-                            <select name="Items[0].VarietyId" class="form-select" required>
+                            <select name="Items[0].VarietyId" class="form-select" required disabled="@(!canEditVariety)">
                                 <option value="">-- انتخاب محصول و رقم --</option>
                                 @foreach (var variety in (ViewBag.VarietyList as SelectList) ?? new SelectList(Enumerable.Empty<SelectListItem>()))
                                 {
@@ -159,7 +161,7 @@
                         </div>
                     </div>
                 </div>
-                <button type="button" class="btn btn-outline-primary btn-sm" onclick="addPermitItem()">➕ افزودن محصول / رقم دیگر</button>
+                <button type="button" class="btn btn-outline-primary btn-sm" onclick="addPermitItem()" disabled="@(!canEditVariety || !canEditBasketCount)">➕ افزودن محصول / رقم دیگر</button>
                 <div class="form-text">هر محصول/رقم یک ردیف مستقل دارد؛ قبض‌های باسکول در مرحله توزین به همین ردیف‌ها متصل می‌شوند.</div>
             </div>
 

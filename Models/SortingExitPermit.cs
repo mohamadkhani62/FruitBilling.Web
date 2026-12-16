@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FruitBilling.Web.Models
@@ -7,8 +7,8 @@ namespace FruitBilling.Web.Models
     {
         public int Id { get; set; }
 
-        [Display(Name = "شماره مجوز تحویل")]
-        [Required(ErrorMessage = "وارد کردن شماره مجوز تحویل الزامی است")]
+        [Display(Name = "شماره برگ خروج")]
+        [Required(ErrorMessage = "وارد کردن شماره برگ خروج الزامی است")]
         [StringLength(15)]
         public string PermitNumber { get; set; } = string.Empty;
 
@@ -76,9 +76,19 @@ namespace FruitBilling.Web.Models
         public string? Description { get; set; }
 
         [Display(Name = "وضعیت")]
-        public string Status { get; set; } = "در انتظار توزین";
+        public string Status { get; set; } = "در حال توزین";
 
         public DateTime CreatedAt { get; set; } = DateTime.Now;
+        // اطلاعات ثبت ابطال
+        public bool IsCancelled { get; set; } = false;
+
+        [StringLength(500)]
+        public string? CancellationReason { get; set; }
+
+        public DateTime? CancelledAt { get; set; }
+
+        [StringLength(450)]
+        public string? CancelledByUserId { get; set; }
 
         // ردیف‌های رقم/درجه در این برگ
         public List<SortingExitPermitItem> Items { get; set; } = new();

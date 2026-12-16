@@ -1,9 +1,10 @@
-﻿using FruitBilling.Web.Data;
+using FruitBilling.Web.Data;
 using FruitBilling.Web.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using FruitBilling.Web.Services;
 
 namespace FruitBilling.Web.Controllers
 {
@@ -19,21 +20,27 @@ namespace FruitBilling.Web.Controllers
                  .Include(c => c.Category)
                 .Include(c => c.HarvestCycleCategories).ThenInclude(x => x.Category)
                 .OrderByDescending(c => c.Year)
-                .ThenBy(c => c.CycleNumber)
+                .ThenBy(c => c.Name)
                 .ToListAsync();
             return View(cycles);
         }
 
-        [HttpGet]
+                [HttpGet]
         public async Task<IActionResult> Create()
         {
             await LoadCategoriesAsync();
-            return View();
+
+            var currentYear = int.Parse(PersianDateHelper.Today().Substring(0, 4));
+            return View(new HarvestCycle { Year = currentYear });
         }
+
 
         [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Create(HarvestCycle model, int[] categoryIds)
         {
+            if (model.Year <= 0)
+                model.Year = int.Parse(PersianDateHelper.Today().Substring(0, 4));
+
             var selectedIds = categoryIds.Distinct().ToArray();
             var categories = await _db.Categories.Where(c => selectedIds.Contains(c.Id))
                 .Select(c => c.Id).ToListAsync();
@@ -92,7 +99,6 @@ namespace FruitBilling.Web.Controllers
 
             cycle.Name = model.Name;
             cycle.Year = model.Year;
-            cycle.CycleNumber = model.CycleNumber;
             cycle.StartDate = model.StartDate;
             cycle.EndDate = model.EndDate;
             cycle.CategoryId = selectedIds[0];

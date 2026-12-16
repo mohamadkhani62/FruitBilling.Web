@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+using ClosedXML.Excel;
 using FruitBilling.Web.Data;
 using FruitBilling.Web.Models;
 using FruitBilling.Web.Services;
@@ -37,13 +37,13 @@ namespace FruitBilling.Web.Controllers
             {
                 var latestCycle = await _db.HarvestCycles
                     .OrderByDescending(c => c.Year)
-                    .ThenByDescending(c => c.CycleNumber)
+                    .ThenBy(c => c.Name)
                     .FirstOrDefaultAsync();
 
                 if (latestCycle != null) cycleId = latestCycle.Id;
             }
 
-            ViewBag.Cycles = new SelectList(await _db.HarvestCycles.OrderByDescending(c => c.Year).ThenByDescending(c => c.CycleNumber).ToListAsync(), "Id", "Name", cycleId);
+            ViewBag.Cycles = new SelectList(await _db.HarvestCycles.OrderByDescending(c => c.Year).ThenBy(c => c.Name).ToListAsync(), "Id", "Name", cycleId);
             ViewBag.SelectedCycleId = cycleId;
 
             if (!cycleId.HasValue) return View(new List<FruitExitPermit>());
@@ -251,6 +251,12 @@ namespace FruitBilling.Web.Controllers
 
             if (permit == null) return NotFound();
 
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u062A\u063A\u06CC\u06CC\u0631 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+}
+
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
@@ -277,6 +283,12 @@ namespace FruitBilling.Web.Controllers
                 .Include(p => p.Items).ThenInclude(x => x.BasculTickets)
                 .FirstOrDefaultAsync(p => p.Id == id);
             if (permit == null) return NotFound();
+
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u062A\u063A\u06CC\u06CC\u0631 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+}
 
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
@@ -345,9 +357,9 @@ namespace FruitBilling.Web.Controllers
                 var submittedIds = submitted.Where(x => x.Id > 0).Select(x => x.Id).ToHashSet();
                 var hasNewItems = submitted.Any(x => x.Id == 0);
                 var hasRemovedItems = permit.Items.Any(x => !submittedIds.Contains(x.Id));
-                if (hasNewItems && (!perms.GetValueOrDefault("ProductType") || !perms.GetValueOrDefault("BasketCount")))
+                if (hasNewItems && (!perms.GetValueOrDefault("VarietyId") || !perms.GetValueOrDefault("BasketCount")))
                     ModelState.AddModelError("Items", "مجوز افزودن ردیف رقم و تعداد سبد را ندارید.");
-                if (hasRemovedItems && (!perms.GetValueOrDefault("ProductType") || !perms.GetValueOrDefault("BasketCount")))
+                if (hasRemovedItems && (!perms.GetValueOrDefault("VarietyId") || !perms.GetValueOrDefault("BasketCount")))
                     ModelState.AddModelError("Items", "مجوز حذف ردیف محصول را ندارید.");
                 foreach (var entry in indexedSubmitted.Where(x => x.item.Id > 0 &&
                     permit.Items.All(dbItem => dbItem.Id != x.item.Id)))
@@ -392,7 +404,7 @@ namespace FruitBilling.Web.Controllers
                         item.FruitExitPermitId = permit.Id;
                         permit.Items.Add(item);
                     }
-                    if (perms.GetValueOrDefault("ProductType")) item.VarietyId = posted.VarietyId;
+                    if (perms.GetValueOrDefault("VarietyId")) item.VarietyId = posted.VarietyId;
                     if (perms.GetValueOrDefault("BasketCount")) item.BasketCount = posted.BasketCount;
                     if (perms.GetValueOrDefault("BasketType")) item.BasketType = posted.BasketType;
                     if (perms.GetValueOrDefault("HarvestMethod")) item.HarvestMethod = posted.HarvestMethod;
@@ -560,36 +572,108 @@ namespace FruitBilling.Web.Controllers
         // ۵. حذف (Delete)
         // ==========================================
         [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(int id, string? cancellationReason, int? cycleId)
+        {
+            var permit = await _db.FruitExitPermits.FirstOrDefaultAsync(p => p.Id == id);
+            if (permit == null) return NotFound();
+
+            if (permit.IsCancelled)
+            {
+                TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0642\u0628\u0644\u0627\u064B \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A.";
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+            }
+
+            if (string.IsNullOrWhiteSpace(cancellationReason) || cancellationReason.Trim().Length > 500)
+            {
+                TempData["Warning"] = "\u0639\u0644\u062A \u0627\u0628\u0637\u0627\u0644 \u0631\u0627 \u062F\u0631\u062C \u06A9\u0646\u06CC\u062F (حداکثر ۵۰۰ نویسه).";
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+            }
+
+            var userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+
+            if (!await _permissionService.CanCancelAsync(userId, "ExitPermits", permit))
+            {
+                TempData["Warning"] = "\u0634\u0645\u0627 \u0627\u062C\u0627\u0632\u0647 \u0627\u0628\u0637\u0627\u0644 \u0627\u06CC\u0646 \u0628\u0631\u06AF \u062E\u0631\u0648\u062C \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F.";
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+            }
+
+            if (permit.Status == "\u062A\u0623\u06CC\u06CC\u062F \u0634\u062F\u0647 \u062F\u0631 \u0645\u0642\u0635\u062F")
+            {
+                TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u067E\u0633 \u0627\u0632 \u062A\u0623\u06CC\u06CC\u062F \u0645\u0642\u0635\u062F \u0642\u0627\u0628\u0644 \u0627\u0628\u0637\u0627\u0644 \u0646\u06CC\u0633\u062A\u061B \u0628\u0631\u06AF \u0633\u0648\u0631\u062A\u06CC\u0646\u06AF \u0645\u0631\u062A\u0628\u0637 \u0627\u06CC\u062C\u0627\u062F \u0634\u062F\u0647 \u0627\u0633\u062A.";
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+            }
+
+            permit.IsCancelled = true;
+            permit.CancellationReason = cancellationReason.Trim();
+            permit.CancelledAt = DateTime.Now;
+            permit.CancelledByUserId = userId;
+
+            await _db.SaveChangesAsync();
+
+            TempData["Msg"] = "\u0628\u0631\u06AF \u062E\u0631\u0648\u062C \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0627\u0628\u0637\u0627\u0644 \u0634\u062F.";
+            return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id, int? cycleId)
         {
-            var permit = await _db.FruitExitPermits.FindAsync(id);
-            if (permit != null)
+            var permit = await _db.FruitExitPermits
+                .Include(p => p.BasculTickets)
+                .Include(p => p.Items)
+                    .ThenInclude(item => item.BasculTickets)
+                .FirstOrDefaultAsync(p => p.Id == id);
+
+            if (permit == null)
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId });
+
+            var userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            if (!await _permissionService.CanDeleteAsync(userId, "ExitPermits", permit))
             {
-                int? targetFocusId = null;
-                if (permit.HarvestCycleId.HasValue)
-                {
-                    var prevRecord = await _db.FruitExitPermits
-                        .Where(p => p.HarvestCycleId == permit.HarvestCycleId && p.Id < id)
-                        .OrderByDescending(p => p.Id).FirstOrDefaultAsync();
-
-                    if (prevRecord != null) targetFocusId = prevRecord.Id;
-                    else
-                    {
-                        var nextRecord = await _db.FruitExitPermits
-                            .Where(p => p.HarvestCycleId == permit.HarvestCycleId && p.Id > id)
-                            .OrderBy(p => p.Id).FirstOrDefaultAsync();
-                        if (nextRecord != null) targetFocusId = nextRecord.Id;
-                    }
-                }
-
-                var currentCycleId = permit.HarvestCycleId;
-                _db.FruitExitPermits.Remove(permit);
-                await _db.SaveChangesAsync();
-                TempData["Msg"] = "برگه خروج حذف شد.";
-
-                return RedirectToAction(nameof(Index), new { cycleId = currentCycleId, focusId = targetFocusId });
+                TempData["Warning"] = "شما اجازه حذف این برگ خروج را ندارید.";
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
             }
-            return RedirectToAction(nameof(Index), new { cycleId = cycleId });
+
+            bool hasTickets = permit.BasculTickets.Any() ||
+                permit.Items.Any(item => item.BasculTickets.Any());
+
+            if (hasTickets)
+            {
+                TempData["Warning"] = "این برگ خروج دارای قبض باسکول است و امکان حذف آن وجود ندارد.";
+                return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+            }
+
+            int? targetFocusId = null;
+            if (permit.HarvestCycleId.HasValue)
+            {
+                var prevRecord = await _db.FruitExitPermits
+                    .Where(p => p.HarvestCycleId == permit.HarvestCycleId && p.Id < id)
+                    .OrderByDescending(p => p.Id)
+                    .FirstOrDefaultAsync();
+
+                if (prevRecord != null)
+                    targetFocusId = prevRecord.Id;
+                else
+                {
+                    var nextRecord = await _db.FruitExitPermits
+                        .Where(p => p.HarvestCycleId == permit.HarvestCycleId && p.Id > id)
+                        .OrderBy(p => p.Id)
+                        .FirstOrDefaultAsync();
+
+                    if (nextRecord != null)
+                        targetFocusId = nextRecord.Id;
+                }
+            }
+
+            var currentCycleId = permit.HarvestCycleId;
+            _db.FruitExitPermits.Remove(permit);
+            await _db.SaveChangesAsync();
+
+            TempData["Msg"] = "برگه خروج حذف شد.";
+            return RedirectToAction(nameof(Index), new { cycleId = currentCycleId, focusId = targetFocusId });
         }
 
         // ==========================================
@@ -607,10 +691,16 @@ namespace FruitBilling.Web.Controllers
 
             if (permit == null) return NotFound();
 
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u062A\u063A\u06CC\u06CC\u0631 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
+}
+
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
-            if (!await _permissionService.CanApproveAsync(userId, "ExitPermits"))
+            if (!await _permissionService.CanApproveAsync(userId, "ExitPermits", permit))
             {
                 TempData["Warning"] = "شما دسترسی تأیید این رکورد را ندارید.";
                 return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = id });
@@ -644,7 +734,7 @@ namespace FruitBilling.Web.Controllers
                         if (sameNumberPermit != null && Norm(sameNumberPermit.FarmName) != Norm(farmName))
                         {
                             await transaction.RollbackAsync();
-                            TempData["Warning"] = "تأیید مقصد انجام نشد؛ شماره مجوز تحویل این برگه قبلاً در همین دوره برای مزرعه دیگری استفاده شده است. ابتدا شماره برگه را اصلاح کنید.";
+                            TempData["Warning"] = "تأیید مقصد انجام نشد؛ شماره برگ خروج این برگه قبلاً در همین دوره برای مزرعه دیگری استفاده شده است. ابتدا شماره برگه را اصلاح کنید.";
                             return RedirectToAction(nameof(Index), new { cycleId = cycleId ?? permit.HarvestCycleId, focusId = permit.Id });
                         }
 
@@ -772,6 +862,8 @@ namespace FruitBilling.Web.Controllers
         private async Task<bool> CanManageBasculTicketsAsync(string userId, FruitExitPermit permit)
         {
             if (string.IsNullOrEmpty(userId)) return false;
+
+            if (permit.IsCancelled) return false;
             if ((permit.Status == "تأیید شده در مقصد" || permit.Status == "تأیید فروش") && !User.IsInRole("Manager")) return false;
 
             var perms = await _permissionService.GetEditableFieldsAsync(userId, "ExitPermits", permit);
@@ -919,7 +1011,7 @@ namespace FruitBilling.Web.Controllers
                 .Include(p => p.Items).ThenInclude(x => x.BasculTickets).Include(p => p.BasculTickets).AsQueryable();
             if (cycleId.HasValue) query = query.Where(p => p.HarvestCycleId == cycleId.Value);
             var permits = await query.OrderBy(p => p.Date).ThenBy(p => p.Id).ToListAsync();
-            var cycles = await _db.HarvestCycles.AsNoTracking().OrderByDescending(x => x.Year).ThenByDescending(x => x.CycleNumber).ToListAsync();
+            var cycles = await _db.HarvestCycles.AsNoTracking().OrderByDescending(x => x.Year).ThenBy(x => x.Name).ToListAsync();
             using var wb = new XLWorkbook();
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             void WriteSheet(string title, List<FruitExitPermit> records)
@@ -999,7 +1091,7 @@ namespace FruitBilling.Web.Controllers
 
             var cycles = await _db.HarvestCycles.AsNoTracking()
                 .OrderByDescending(x => x.Year)
-                .ThenByDescending(x => x.CycleNumber)
+                .ThenBy(x => x.Name)
                 .ToListAsync();
 
             var bytes = BuildTemplate(cycles.Select(x => x.Name), FarmImportHeaders, new[] { 9, 16, 17, 18 });
@@ -1350,7 +1442,7 @@ namespace FruitBilling.Web.Controllers
         {
             var cycles = await _db.HarvestCycles.AsNoTracking()
                 .OrderByDescending(x => x.Year)
-                .ThenByDescending(x => x.CycleNumber)
+                .ThenBy(x => x.Name)
                 .ToListAsync();
 
             ViewBag.ImportCycleNames = cycles.Where(x => IsValidSheetName(x.Name)).Select(x => x.Name).ToList();

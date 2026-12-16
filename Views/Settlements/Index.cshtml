@@ -1,0 +1,182 @@
+﻿@model List<SalesSettlement>
+@using FruitBilling.Web.Services
+@{
+    ViewData["Title"] = "صافی فروش";
+    var warnings = (Dictionary<int, List<string>>)ViewBag.Warnings;
+    int cid = (int)ViewBag.CycleId;
+    bool canCreate = User.IsInRole("Manager") || User.IsInRole("SalesManager");
+    bool canConfirm = User.IsInRole("Manager") || User.IsInRole("Accountant");
+    bool isManager = User.IsInRole("Manager");
+    string F0(decimal v) => v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
+    string F1(decimal v) => v.ToString("N1", System.Globalization.CultureInfo.InvariantCulture);
+}
+<style>
+    body { direction: rtl; font-family: Tahoma; }
+    .st-table th { background: #e3f2fd; white-space: nowrap; font-size: 13px; }
+    .st-table td { font-size: 13px; vertical-align: middle; }
+    .focus-row { background-color: #fff3cd !important; transition: background-color 1s ease; }
+</style>
+
+<h2>🧾 صافی فروش</h2>
+
+@if (TempData["Msg"] != null)
+{
+    <div id="topAlert" class="alert alert-success">@TempData["Msg"]</div>
+}
+@if (TempData["Warning"] != null)
+{
+    <div id="topAlert" class="alert alert-warning" style="font-weight:bold;">⚠️ @TempData["Warning"]</div>
+}
+
+<form method="get" class="card p-3 mb-3" style="background:#f8f9fa;">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-3">
+            <label class="form-label small mb-1">دوره برداشت</label>
+            <select name="cycleId" class="form-select form-select-sm" asp-items="(List<SelectListItem>)ViewBag.CycleItems"></select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">نوع فروش</label>
+            <select name="saleType" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var t in new[] { "نقدی", "میدان", "هدیه" })
+                {
+                    <option value="@t" selected="@((string?)ViewBag.SaleType == t)">@t</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <label class="form-label small mb-1">وضعیت واریزی</label>
+            <select name="pay" class="form-select form-select-sm">
+                <option value="">همه</option>
+                <option value="unpaid" selected="@((string?)ViewBag.Pay == "unpaid")">بدون واریزی</option>
+                <option value="pending" selected="@((string?)ViewBag.Pay == "pending")">منتظر تأیید حسابدار</option>
+                <option value="confirmed" selected="@((string?)ViewBag.Pay == "confirmed")">تأیید حسابدار</option>
+                <option value="gift" selected="@((string?)ViewBag.Pay == "gift")">هدیه</option>
+            </select>
+        </div>
+        <div class="col-md-3">
+            <label class="form-label small mb-1">بارفروش</label>
+            <select name="buyerId" class="form-select form-select-sm">
+                <option value="">همه</option>
+                @foreach (var b in (List<Buyer>)ViewBag.Buyers)
+                {
+                    <option value="@b.Id" selected="@((int?)ViewBag.BuyerId == b.Id)">@b.Name@(string.IsNullOrWhiteSpace(b.City) ? "" : " — " + b.City)</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-primary btn-sm w-100">نمایش</button>
+        </div>
+    </div>
+</form>
+
+@if (canCreate)
+{
+    <div class="mb-3">
+        <a asp-action="Create" asp-route-cycleId="@cid" class="btn btn-success">➕ ثبت صافی جدید</a>
+    </div>
+}
+
+<div class="table-responsive">
+    <table class="table table-bordered table-hover bg-white st-table text-center">
+        <thead>
+            <tr>
+                <th>ردیف</th>
+                <th>شماره صافی</th>
+                <th>تاریخ خروج</th>
+                <th>نوع فروش</th>
+                <th>بارفروش</th>
+                <th>پلاک</th>
+                <th>محصول</th>
+                <th>وزن مبدا (kg)</th>
+                <th>وزن میدان (kg)</th>
+                <th>افت %</th>
+                <th>مبلغ فروش (ریال)</th>
+                <th>هزینه‌ها (ریال)</th>
+                <th>صافی (ریال)</th>
+                <th>شماره مجوز خروج</th>
+                <th>واریزی</th>
+                <th>هشدار</th>
+                <th>عملیات</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (!Model.Any())
+            {
+                <tr><td colspan="17" class="text-muted">هنوز صافی‌ای ثبت نشده است.</td></tr>
+            }
+            @{ int row = 0; }
+            @foreach (var s in Model)
+            {
+                row++;
+                var w = warnings.ContainsKey(s.Id) ? warnings[s.Id] : new List<string>();
+                var state = SettlementCalculator.PayState(s);
+                var products = string.Join("، ", s.Lines.Select(l => l.Permit?.ProductType).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct());
+                decimal? lossPct = s.MarketWeight > 0 && s.OriginWeight > 0 ? (s.OriginWeight - s.MarketWeight) * 100m / s.OriginWeight : (decimal?)null;
+                <tr id="record-@s.Id">
+                    <td>@row</td>
+                    <td><b>@s.SettlementNumber</b></td>
+                    <td>@s.ExitDate</td>
+                    <td>@s.SaleType</td>
+                    <td>@s.Buyer?.Name</td>
+                    <td>@s.VehiclePlate</td>
+                    <td>@products</td>
+                    <td>@F1(s.OriginWeight)</td>
+                    <td>@(s.MarketWeight > 0 ? F1(s.MarketWeight) : "—")</td>
+                    <td>@(lossPct.HasValue ? lossPct.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) : "—")</td>
+                    <td>@F0(s.GrossAmount)</td>
+                    <td>@F0(s.TotalCosts)</td>
+                    <td><b>@F0(s.NetAmount)</b></td>
+                    <td>@s.ExitAuthorizationNumber</td>
+                    <td>
+                        <span class="badge @(state == "confirmed" ? "bg-success" : state == "pending" ? "bg-warning text-dark" : state == "gift" ? "bg-secondary" : "bg-danger")">@SettlementCalculator.PayLabel(state)</span>
+                        @if (!string.IsNullOrWhiteSpace(s.PaymentDate))
+                        {
+                            <div class="small text-muted">@s.PaymentDate</div>
+                        }
+                    </td>
+                    <td>
+                        @if (w.Count > 0)
+                        {
+                            <span class="badge bg-warning text-dark" title="@(string.Join(" | ", w))" style="cursor:help;">⚠️ @w.Count</span>
+                        }
+                    </td>
+                    <td style="white-space:nowrap;">
+                        <a asp-action="Edit" asp-route-id="@s.Id" class="btn btn-sm btn-primary">@(canCreate ? "✏️" : "👁")</a>
+                        @if (canConfirm && state == "pending")
+                        {
+                            <form asp-action="ConfirmPayment" asp-route-id="@s.Id" asp-route-backToList="true" method="post" style="display:inline" onsubmit="return confirm('شماره پیگیری واریزی تأیید شود؟');">
+                                @Html.AntiForgeryToken()
+                                <button class="btn btn-sm btn-success" title="تأیید شماره پیگیری">✅</button>
+                            </form>
+                        }
+                        @if (isManager)
+                        {
+                            <form asp-action="Delete" asp-route-id="@s.Id" method="post" style="display:inline" onsubmit="return confirm('این صافی حذف شود؟');">
+                                @Html.AntiForgeryToken()
+                                <button class="btn btn-sm btn-danger">🗑</button>
+                            </form>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+        @if (Model.Any())
+        {
+            <tfoot>
+                <tr class="table-light fw-bold">
+                    <td colspan="7">جمع</td>
+                    <td>@F1(Model.Sum(x => x.OriginWeight))</td>
+                    <td>@F1(Model.Sum(x => x.MarketWeight))</td>
+                    <td></td>
+                    <td>@F0(Model.Sum(x => x.GrossAmount))</td>
+                    <td>@F0(Model.Sum(x => x.TotalCosts))</td>
+                    <td>@F0(Model.Sum(x => x.NetAmount))</td>
+                    <td colspan="4"></td>
+                </tr>
+            </tfoot>
+        }
+    </table>
+</div>
+
+<partial name="_RowHighlight" />

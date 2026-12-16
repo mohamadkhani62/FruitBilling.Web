@@ -1,4 +1,4 @@
-﻿using FruitBilling.Web.Models;
+using FruitBilling.Web.Models;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +33,11 @@ namespace FruitBilling.Web.Data
         public DbSet<HarvestCycleCategory> HarvestCycleCategories => Set<HarvestCycleCategory>();
         public DbSet<Category> Categories => Set<Category>();
         public DbSet<YieldEstimate> YieldEstimates => Set<YieldEstimate>();
+        public DbSet<Buyer> Buyers => Set<Buyer>();
+        public DbSet<DailyPrice> DailyPrices => Set<DailyPrice>();
+        public DbSet<AppSetting> AppSettings => Set<AppSetting>();
+        public DbSet<SalesSettlement> SalesSettlements => Set<SalesSettlement>();
+        public DbSet<SettlementLine> SettlementLines => Set<SettlementLine>();
         protected override void OnModelCreating(ModelBuilder mb)
         {
             base.OnModelCreating(mb);
@@ -42,6 +47,46 @@ namespace FruitBilling.Web.Data
             mb.Entity<YieldEstimate>().HasOne(e => e.HarvestCycle).WithMany().HasForeignKey(e => e.HarvestCycleId).OnDelete(DeleteBehavior.Cascade);
             mb.Entity<YieldEstimate>().HasOne(e => e.Variety).WithMany().HasForeignKey(e => e.VarietyId).OnDelete(DeleteBehavior.NoAction);
             mb.Entity<YieldEstimate>().HasOne(e => e.Plot).WithMany().HasForeignKey(e => e.PlotId).OnDelete(DeleteBehavior.NoAction);
+
+            // صافی فروش، نرخ روز، بارفروش و تنظیمات
+            mb.Entity<Buyer>().Property(b => b.DefaultCommissionPercent).HasPrecision(5, 2);
+            mb.Entity<Buyer>().HasIndex(b => b.Name);
+            mb.Entity<DailyPrice>().Property(d => d.PricePerKg).HasPrecision(18, 0);
+            mb.Entity<DailyPrice>().HasIndex(d => new { d.Date, d.ProductId, d.Grade }).IsUnique();
+            mb.Entity<Product>().Property(p => p.AllowedLossPercent).HasPrecision(5, 2);
+            mb.Entity<Product>().Property(p => p.MaxCommissionPercent).HasPrecision(5, 2);
+
+            var settlement = mb.Entity<SalesSettlement>();
+            settlement.Property(x => x.CommissionPercent).HasPrecision(5, 2);
+            settlement.Property(x => x.CommissionAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.FreightAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.LaborAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.TollsAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.PackagingAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.OtherAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.GrossAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.TotalCosts).HasPrecision(18, 0);
+            settlement.Property(x => x.NetAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.PrintedNetAmount).HasPrecision(18, 0);
+            settlement.Property(x => x.OriginWeight).HasPrecision(18, 1);
+            settlement.Property(x => x.MarketWeight).HasPrecision(18, 1);
+            settlement.HasIndex(x => x.ExitAuthorizationNumber).IsUnique().HasFilter("[ExitAuthorizationNumber] IS NOT NULL");
+            settlement.HasOne(x => x.Buyer).WithMany().HasForeignKey(x => x.BuyerId).OnDelete(DeleteBehavior.Restrict);
+            settlement.HasOne(x => x.HarvestCycle).WithMany().HasForeignKey(x => x.HarvestCycleId).OnDelete(DeleteBehavior.Restrict);
+            settlement.HasMany(x => x.Lines).WithOne(l => l.Settlement).HasForeignKey(l => l.SettlementId).OnDelete(DeleteBehavior.Cascade);
+
+            var settlementLine = mb.Entity<SettlementLine>();
+            settlementLine.HasIndex(x => x.SortingExitPermitId).IsUnique();
+            settlementLine.HasOne(x => x.Permit).WithMany().HasForeignKey(x => x.SortingExitPermitId).OnDelete(DeleteBehavior.Restrict);
+            settlementLine.Property(x => x.OriginWeight).HasPrecision(18, 1);
+            settlementLine.Property(x => x.MarketWeight).HasPrecision(18, 1);
+            settlementLine.Property(x => x.PricePerKg).HasPrecision(18, 0);
+            settlementLine.Property(x => x.GrossAmount).HasPrecision(18, 0);
+            settlementLine.Property(x => x.CommissionAmount).HasPrecision(18, 0);
+            settlementLine.Property(x => x.OtherCostsShare).HasPrecision(18, 0);
+            settlementLine.Property(x => x.NetAmount).HasPrecision(18, 0);
+            settlementLine.Property(x => x.LossKg).HasPrecision(18, 1);
+            settlementLine.Property(x => x.LossPercent).HasPrecision(9, 2);
 
             mb.Entity<Farm>().Property(p => p.AreaHectare).HasPrecision(18, 2);
             mb.Entity<Plot>().Property(p => p.AreaHectare).HasPrecision(18, 2);
@@ -160,7 +205,7 @@ namespace FruitBilling.Web.Data
             mb.Entity<FruitExitPermit>()
                 .HasOne(p => p.HarvestCycle).WithMany(c => c.FruitExitPermits).HasForeignKey(p => p.HarvestCycleId).OnDelete(DeleteBehavior.NoAction);
 
-            // شماره مجوز تحویل در هر دوره برداشت یکتا است؛ مقادیر خالی داده‌های قدیمی مستثنا هستند.
+            // شماره برگ خروج در هر دوره برداشت یکتا است؛ مقادیر خالی داده‌های قدیمی مستثنا هستند.
             mb.Entity<SortingExitPermit>()
                 .HasIndex(p => new { p.HarvestCycleId, p.PermitNumber })
                 .IsUnique()

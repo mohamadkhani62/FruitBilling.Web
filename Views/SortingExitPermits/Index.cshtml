@@ -1,9 +1,9 @@
-﻿@model IEnumerable<FruitBilling.Web.Models.SortingExitPermit>
+@model IEnumerable<FruitBilling.Web.Models.SortingExitPermit>
 @inject FruitBilling.Web.Services.IPermissionService PermissionService
 @inject Microsoft.AspNetCore.Identity.UserManager<Microsoft.AspNetCore.Identity.IdentityUser> UserManager
 
 @{
-    ViewData["Title"] = "مجوزهای تحویل سورتینگ";
+    ViewData["Title"] = " برگ های خروج سورتینگ یا سردخانه";
 
     int currentPage = Convert.ToInt32(ViewBag.Page);
     if (currentPage == 0) currentPage = 1;
@@ -88,7 +88,7 @@
     }
 </style>
 
-<h2>🍏 فهرست مجوزهای تحویل سورتینگ</h2>
+<h2>🍏 فهرست برگ های خروج سورتینگ</h2>
 
 <!-- 🆕 انتخاب دوره برداشت -->
 <div class="card mb-3 shadow-sm" style="background: #f8f9fa;">
@@ -136,11 +136,11 @@ else
 
             <div class="col-md-3">
                 <label class="form-label small">از تاریخ (اختیاری)</label>
-                <input type="text" name="fromDate" class="form-control form-control-sm" placeholder="1404/01/01" />
+                <input type="text" name="fromDate" class="form-control form-control-sm persian-datepicker" placeholder="1404/01/01" />
             </div>
             <div class="col-md-3">
                 <label class="form-label small">تا تاریخ (اختیاری)</label>
-                <input type="text" name="toDate" class="form-control form-control-sm" placeholder="1404/12/29" />
+                <input type="text" name="toDate" class="form-control form-control-sm persian-datepicker" placeholder="1404/12/29" />
             </div>
             <div class="col-md-6">
                 <button type="submit" class="btn btn-success">✅ تأیید برگه‌های فیلترشده</button>
@@ -155,11 +155,11 @@ else
     <div>
         @if (selectedCycleId > 0)
         {
-            <a asp-action="Create" asp-route-cycleId="@selectedCycleId" class="btn btn-primary">➕ صدور مجوز تحویل سورتینگ</a>
+            <a asp-action="Create" asp-route-cycleId="@selectedCycleId" class="btn btn-primary">➕ صدور برگ خروج سورتینگ</a>
         }
         else
         {
-            <button type="button" class="btn btn-primary" disabled title="برای صدور مجوز تحویل جدید یک دوره انتخاب کنید">➕ صدور مجوز تحویل سورتینگ</button>
+            <button type="button" class="btn btn-primary" disabled title="برای صدور برگ خروج جدید یک دوره انتخاب کنید">➕ صدور برگ خروج سورتینگ</button>
         }
     </div>
     <div>
@@ -174,7 +174,7 @@ else
         <tr>
             <th>ردیف</th>
             <th>تاریخ</th>
-            <th>مجوز تحویل</th>
+            <th>برگ خروج</th>
             <th>قبض باسکول</th>
             <th>نوع محصول</th>
             <th>درجه</th>
@@ -198,16 +198,54 @@ else
         }
         @foreach (var item in Model)
         {
+            bool canDelete = await PermissionService.CanDeleteAsync(currentUserId, "SortingExitPermits", item);
+            bool canCancel = !item.IsCancelled && await PermissionService.CanCancelAsync(currentUserId, "SortingExitPermits", item);
+            bool cancelButtonRendered = false;
+            bool deleteButtonRendered = false;
+            bool approveButtonRendered = false;
+            var displayStatus = item.Status == "در انتظار توزین" ? "در حال توزین" :
+                item.Status == "توزین شده" ? "در انتظار تأیید" : item.Status;
+
             if (item.Items == null || !item.Items.Any())
             {
                 var totalNet = item.BasculTickets?.Sum(t => t.NetWeight) ?? 0;
                 var ticketNos = item.BasculTickets != null ? string.Join(" | ", item.BasculTickets.Select(t => t.TicketNo)) : "";
                 <tr id="record-@item.Id" class="@(item.Id == focusId ? "focus-row" : "")">
                     <td>@rowNumber</td><td>@item.Date</td><td><b>@item.PermitNumber</b></td><td>@ticketNos</td><td>@item.ProductType</td><td>@item.Grade</td><td>@item.Source</td><td>@item.Destination</td>
-                    <td>@FruitBilling.Web.Models.SortingMovement.ExitLabel(item.SaleType, item.MovementType)</td><td>@item.SaleType</td><td>@item.SortingContractor</td><td>@item.BasketCount</td><td>@item.VehiclePlate</td><td>@(totalNet > 0 ? totalNet.ToString("N0") : "-")</td><td>@item.Status</td><td class="desc-col">@item.Description</td>
-                    <td><a asp-action="Print" asp-route-id="@item.Id" class="btn btn-info btn-sm" target="_blank">🖨️</a> <a asp-action="Edit" asp-route-id="@item.Id" asp-route-page="@currentPage" asp-route-focusId="@item.Id" class="btn btn-primary btn-sm">✏️</a></td>
+                    <td>@FruitBilling.Web.Models.SortingMovement.ExitLabel(item.SaleType, item.MovementType)</td><td>@item.SaleType</td><td>@item.SortingContractor</td><td>@item.BasketCount</td><td>@item.VehiclePlate</td><td>@(totalNet > 0 ? totalNet.ToString("N0") : "-")</td><td title="@(item.IsCancelled ? item.CancellationReason : null)">@(item.IsCancelled ? "باطل‌شده" : displayStatus)</td><td class="desc-col">@item.Description</td>
+                    <td style="white-space:nowrap;">
+                        <a asp-action="Print" asp-route-id="@item.Id" class="btn btn-info btn-sm" target="_blank">🖨️</a>
+@if (canApprove && !item.IsCancelled && (item.Status == "در انتظار تأیید" || item.Status == "توزین شده") && !approveButtonRendered)
+                            {
+                                <form asp-action="ConfirmBySales" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('آیا از تأیید فروش این برگ خروج اطمینان دارید؟')">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="cycleId" value="@item.HarvestCycleId" />
+                                    <button type="submit" class="btn btn-success btn-sm" title="تأیید فروش">تأیید</button>
+                                </form>
+                                approveButtonRendered = true;
+                            }
+                        @if (!item.IsCancelled)
+                        {
+                            <a asp-action="Edit" asp-route-id="@item.Id" asp-route-page="@currentPage" asp-route-focusId="@item.Id" class="btn btn-primary btn-sm">✏️</a>
+                        }
+                        @if (!cancelButtonRendered && canCancel)
+                        {
+                            <form asp-action="Cancel" asp-route-id="@item.Id" asp-route-page="@currentPage" method="post" class="d-inline" onsubmit="return requestSortingCancellationReason(this)">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="cancellationReason" />
+                                <button type="submit" class="btn btn-outline-danger btn-sm" title="ابطال برگ">ابطال</button>
+                            </form>
+                            cancelButtonRendered = true;
+                        }
+                        @if (canDelete)
+                        {
+                            <form asp-action="Delete" asp-route-id="@item.Id" asp-route-page="@currentPage" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این برگ خروج سورتینگ مطمئن هستید؟')">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-danger btn-sm" title="حذف برگ">🗑️</button>
+                            </form>
+                        }
+                    </td>
                 </tr>
-                rowNumber++;
             }
             else
             {
@@ -217,8 +255,44 @@ else
                     var ticketNos = detail.BasculTickets != null ? string.Join(" | ", detail.BasculTickets.Select(t => t.TicketNo)) : "";
                     <tr class="@(item.Id == focusId ? "focus-row" : "")" style="background-color:@(rowNumber % 2 == 0 ? "#f5f9ff" : "#ffffff")">
                         <td>@rowNumber</td><td>@item.Date</td><td><b>@item.PermitNumber</b></td><td>@ticketNos</td><td>@(detail.Variety?.Product?.Name ?? "-") - @(detail.Variety?.Name ?? "-")</td><td>@detail.Grade</td><td>@item.Source</td><td>@item.Destination</td>
-                        <td>@FruitBilling.Web.Models.SortingMovement.ExitLabel(item.SaleType, item.MovementType)</td><td>@item.SaleType</td><td>@item.SortingContractor</td><td>@detail.BasketCount</td><td>@item.VehiclePlate</td><td>@(totalNet > 0 ? totalNet.ToString("N0") : "-")</td><td>@item.Status</td><td class="desc-col">@item.Description</td>
-                        <td><a asp-action="Weigh" asp-route-id="@item.Id" class="btn btn-warning btn-sm">⚖️</a> <a asp-action="Print" asp-route-id="@item.Id" class="btn btn-info btn-sm" target="_blank">🖨️</a> <a asp-action="Edit" asp-route-id="@item.Id" asp-route-page="@currentPage" asp-route-focusId="@item.Id" class="btn btn-primary btn-sm">✏️</a></td>
+                        <td>@FruitBilling.Web.Models.SortingMovement.ExitLabel(item.SaleType, item.MovementType)</td><td>@item.SaleType</td><td>@item.SortingContractor</td><td>@detail.BasketCount</td><td>@item.VehiclePlate</td><td>@(totalNet > 0 ? totalNet.ToString("N0") : "-")</td><td title="@(item.IsCancelled ? item.CancellationReason : null)">@(item.IsCancelled ? "باطل‌شده" : displayStatus)</td><td class="desc-col">@item.Description</td>
+                        <td style="white-space:nowrap;">
+                            @if (!item.IsCancelled && (item.Status == "در حال توزین" || item.Status == "در انتظار توزین"))
+                            {
+                                <a asp-action="Weigh" asp-route-id="@item.Id" class="btn btn-warning btn-sm">⚖️</a>
+                            }
+                            <a asp-action="Print" asp-route-id="@item.Id" class="btn btn-info btn-sm" target="_blank">🖨️</a>
+@if (canApprove && !item.IsCancelled && (item.Status == "در انتظار تأیید" || item.Status == "توزین شده") && !approveButtonRendered)
+                                {
+                                    <form asp-action="ConfirmBySales" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('آیا از تأیید فروش این برگ خروج اطمینان دارید؟')">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="cycleId" value="@item.HarvestCycleId" />
+                                        <button type="submit" class="btn btn-success btn-sm" title="تأیید فروش">تأیید</button>
+                                    </form>
+                                    approveButtonRendered = true;
+                                }
+                            @if (!item.IsCancelled)
+                            {
+                                <a asp-action="Edit" asp-route-id="@item.Id" asp-route-page="@currentPage" asp-route-focusId="@item.Id" class="btn btn-primary btn-sm">✏️</a>
+                            }
+                            @if (!cancelButtonRendered && canCancel)
+                            {
+                                <form asp-action="Cancel" asp-route-id="@item.Id" asp-route-page="@currentPage" method="post" class="d-inline" onsubmit="return requestSortingCancellationReason(this)">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="cancellationReason" />
+                                    <button type="submit" class="btn btn-outline-danger btn-sm" title="ابطال برگ">ابطال</button>
+                                </form>
+                                cancelButtonRendered = true;
+                            }
+                            @if (!deleteButtonRendered && canDelete)
+                            {
+                                <form asp-action="Delete" asp-route-id="@item.Id" asp-route-page="@currentPage" method="post" class="d-inline" onsubmit="return confirm('آیا از حذف این برگ خروج سورتینگ مطمئن هستید؟')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-danger btn-sm" title="حذف برگ">🗑️</button>
+                                </form>
+                                deleteButtonRendered = true;
+                            }
+                        </td>
                     </tr>
                     rowNumber++;
                 }
@@ -227,6 +301,21 @@ else
     </tbody>
 </table>
 
+<script>
+    function requestSortingCancellationReason(form) {
+        const reason = window.prompt("علت ابطال برگ سورتینگ را وارد کنید:");
+        if (reason === null) return false;
+
+        const value = reason.trim();
+        if (!value || value.length > 500) {
+            window.alert("علت ابطال الزامی است و حداکثر ۵۰۰ نویسه می‌تواند باشد.");
+            return false;
+        }
+
+        form.querySelector('input[name="cancellationReason"]').value = value;
+        return window.confirm("آیا از ابطال این برگ سورتینگ مطمئن هستید؟");
+    }
+</script>
 <partial name="_RowHighlight" />
 
 <!-- صفحه‌بندی -->
@@ -246,7 +335,7 @@ else
             // ==========================================
             var fab = document.createElement('a');
             fab.href = '@createHref';
-            fab.title = 'صدور مجوز تحویل سورتینگ';
+            fab.title = 'صدور برگ خروج سورتینگ یا سردخانه';
             fab.innerHTML = '➕';
 
             Object.assign(fab.style, {

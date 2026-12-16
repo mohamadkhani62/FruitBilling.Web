@@ -1,15 +1,17 @@
-﻿@model FruitBilling.Web.Models.SortingExitPermit
+@model FruitBilling.Web.Models.SortingExitPermit
 @{
-    ViewData["Title"] = "صدور مجوز تحویل سورتینگ";
+    ViewData["Title"] = "صدور برگ خروج سورتینگ یا سردخانه";
     var currentUserId = UserManager.GetUserId(User)!;
     var perms = await PermissionService.GetEditableFieldsAsync(currentUserId, "SortingExitPermits", new FruitBilling.Web.Models.SortingExitPermit());
 
-    bool canCreate = perms.Values.Any(v => v == true);
+    bool canCreate = perms.GetValueOrDefault("VarietyId")
+        && perms.GetValueOrDefault("Grade")
+        && perms.GetValueOrDefault("BasketCount");
     if (!canCreate)
     {
         <div class="alert alert-danger mt-5 text-center">
             <h4>⛔ دسترسی غیرمجاز</h4>
-            <p>شما دسترسی صدور مجوز تحویل سورتینگ را ندارید.</p>
+            <p>شما دسترسی صدور برگ خروج سورتینگ یا سردخانه را ندارید.</p>
             <a href="/SortingExitPermits" class="btn btn-secondary">بازگشت</a>
         </div>
         return;
@@ -52,7 +54,7 @@
     }
 </style>
 
-<h2 style="text-align:center;">🍏 صدور مجوز تحویل از سورتینگ</h2>
+<h2 style="text-align:center;">صدور برگ خروج سورتینگ یا سردخانه</h2>
 
 <div class="card-form">
     <form asp-action="Create" method="post">
@@ -66,16 +68,16 @@
             <div class="alert alert-success py-2">🌱 دوره برداشت: <b>@currentCycle.Name</b> (@currentCycle.Year)</div>
         }
 
-        <div class="section-title">📄 اطلاعات مجوز تحویل</div>
+        <div class="section-title">اطلاعات برگ خروج</div>
         <div class="row">
             <div class="col-md-4 mb-3">
-                <label asp-for="PermitNumber" class="form-label">شماره مجوز تحویل *</label>
+                <label asp-for="PermitNumber" class="form-label">شماره برگ خروج *</label>
                 <input asp-for="PermitNumber" class="form-control @(perms.GetValueOrDefault("PermitNumber") ? "" : "readonly-field")" readonly="@(!perms.GetValueOrDefault("PermitNumber"))" maxlength="15" required />
                 <span asp-validation-for="PermitNumber" class="text-danger"></span>
             </div>
             <div class="col-md-4 mb-3">
                 <label asp-for="Date" class="form-label"></label>
-                <input asp-for="Date" class="form-control @(perms.GetValueOrDefault("Date") ? "" : "readonly-field")" readonly="@(!perms.GetValueOrDefault("Date"))" />
+                <input asp-for="Date" class="form-control persian-datepicker @(perms.GetValueOrDefault("Date") ? "" : "readonly-field")" readonly="@(!perms.GetValueOrDefault("Date"))" />
             </div>
 
         </div>
@@ -83,37 +85,62 @@
         <div class="section-title">🍊 رقم و درجه‌بندی</div>
         <div class="col-12 mb-3">
             <div id="sortingItems">
-                <div class="row border rounded p-3 mb-2 sorting-item">
-                    <div class="col-md-5 mb-2">
-                        <label class="form-label">محصول / رقم</label>
-                        <select name="items[0].VarietyId" class="form-select" required>
-                            <option value="">-- انتخاب محصول و رقم --</option>
-                            @foreach (var variety in (ViewBag.VarietyList as SelectList) ?? new SelectList(Enumerable.Empty<SelectListItem>()))
-                            {
-                                <option value="@variety.Value">@variety.Text</option>
-                            }
-                        </select>
+                @{
+                    var sortingItems = Model.Items?.ToList() ?? new List<FruitBilling.Web.Models.SortingExitPermitItem>();
+                    if (sortingItems.Count == 0)
+                    {
+                        sortingItems.Add(new FruitBilling.Web.Models.SortingExitPermitItem());
+                    }
+                }
+                @for (var i = 0; i < sortingItems.Count; i++)
+                {
+                    var item = sortingItems[i];
+                    <div class="row border rounded p-3 mb-2 sorting-item">
+                        <div class="col-md-5 mb-2">
+                            <label class="form-label">محصول / رقم</label>
+                            <select name="items[@i].VarietyId" class="form-select" required disabled="@(!canCreate)">
+                                <option value="">-- انتخاب محصول و رقم --</option>
+                                @foreach (var variety in (ViewBag.VarietyList as SelectList) ?? new SelectList(Enumerable.Empty<SelectListItem>()))
+                                {
+                                    if (item.VarietyId == int.Parse(variety.Value ?? "0"))
+                                    {
+                                        <option value="@variety.Value" selected>@variety.Text</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@variety.Value">@variety.Text</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="form-label">درجه</label>
+                            <select name="items[@i].Grade" class="form-select" required>
+                                <option value="">-- انتخاب درجه --</option>
+                                @foreach (var grade in new[] { "درجه یک", "درجه دو", "درهم", "ضایعات" })
+                                {
+                                    if (item.Grade == grade)
+                                    {
+                                        <option value="@grade" selected>@grade</option>
+                                    }
+                                    else
+                                    {
+                                        <option value="@grade">@grade</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label class="form-label">تعداد سبد</label>
+                            <input name="items[@i].BasketCount" type="number" min="1" class="form-control" value="@(item.BasketCount > 0 ? item.BasketCount.ToString() : "")" required />
+                        </div>
+                        <div class="col-md-2 d-flex align-items-end mb-2">
+                            <button type="button" class="btn btn-outline-danger w-100 remove-sorting-item" onclick="removeSortingItem(this)" disabled="@(sortingItems.Count == 1)">حذف</button>
+                        </div>
                     </div>
-                    <div class="col-md-3 mb-2">
-                        <label class="form-label">درجه</label>
-                        <select name="items[0].Grade" class="form-select" required>
-                            <option value="">-- انتخاب درجه --</option>
-                            <option value="درجه یک">درجه یک</option>
-                            <option value="درجه دو">درجه دو</option>
-                            <option value="درهم">درهم</option>
-                            <option value="ضایعات">ضایعات</option>
-                        </select>
-                    </div>
-                    <div class="col-md-2 mb-2">
-                        <label class="form-label">تعداد سبد</label>
-                        <input name="items[0].BasketCount" type="number" min="1" class="form-control" required />
-                    </div>
-                    <div class="col-md-2 d-flex align-items-end mb-2">
-                        <button type="button" class="btn btn-outline-danger w-100 remove-sorting-item" onclick="removeSortingItem(this)" disabled>حذف</button>
-                    </div>
-                </div>
+                }
             </div>
-            <button type="button" class="btn btn-outline-primary btn-sm" onclick="addSortingItem()">➕ افزودن رقم / درجه دیگر</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="addSortingItem()" disabled="@(!canCreate)">➕ افزودن رقم / درجه دیگر</button>
             <div class="form-text">برای هر رقم و درجه، تعداد سبد جداگانه ثبت می‌شود.</div>
         </div>
         <div class="row">

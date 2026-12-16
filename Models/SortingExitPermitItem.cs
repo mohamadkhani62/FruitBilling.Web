@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Validation;
 
 namespace FruitBilling.Web.Models
 {
@@ -10,12 +11,14 @@ namespace FruitBilling.Web.Models
 
         [Required]
         public int SortingExitPermitId { get; set; }
+        [ValidateNever]
         [ForeignKey(nameof(SortingExitPermitId))]
         public SortingExitPermit SortingExitPermit { get; set; } = null!;
 
         [Required]
         [Display(Name = "رقم")]
         public int VarietyId { get; set; }
+        [ValidateNever]
         [ForeignKey(nameof(VarietyId))]
         public ProductVariety Variety { get; set; } = null!;
 

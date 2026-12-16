@@ -1,6 +1,6 @@
-﻿@model FruitBilling.Web.Models.SortingExitPermit
+@model FruitBilling.Web.Models.SortingExitPermit
 @{
-    ViewData["Title"] = "ویرایش مجوز تحویل سورتینگ";
+    ViewData["Title"] = "ویرایش برگ خروج سورتینگ";
 
     var currentUserId = UserManager.GetUserId(User)!;
     var perms = await PermissionService.GetEditableFieldsAsync(currentUserId, "SortingExitPermits", Model);
@@ -51,7 +51,7 @@
     }
 </style>
 
-<h2 style="text-align:center;">✏️ ویرایش مجوز تحویل سورتینگ</h2>
+<h2 style="text-align:center;">✏️ ویرایش برگ خروج سورتینگ</h2>
 
 @if (TempData["Msg"] != null)
 {
@@ -103,13 +103,13 @@
         <div class="section-title">📄 اطلاعات برگه</div>
         <div class="row">
             <div class="col-md-4 mb-3">
-                <label asp-for="PermitNumber" class="form-label">شماره مجوز تحویل *</label>
+                <label asp-for="PermitNumber" class="form-label">شماره برگ خروج *</label>
                 <input asp-for="PermitNumber" class="form-control @(perms.GetValueOrDefault("PermitNumber") && !lockAll ? "" : "readonly-field")" readonly="@(!perms.GetValueOrDefault("PermitNumber") || lockAll)" required />
                 <span asp-validation-for="PermitNumber" class="text-danger"></span>
             </div>
             <div class="col-md-4 mb-3">
                 <label asp-for="Date" class="form-label"></label>
-                <input asp-for="Date" class="form-control @(perms.GetValueOrDefault("Date") && !lockAll ? "" : "readonly-field")" readonly="@(!perms.GetValueOrDefault("Date") || lockAll)" />
+                <input asp-for="Date" class="form-control persian-datepicker @(perms.GetValueOrDefault("Date") && !lockAll ? "" : "readonly-field")" readonly="@(!perms.GetValueOrDefault("Date") || lockAll)" />
             </div>
             <div class="col-md-4 mb-3">
                 <label asp-for="BasketCount" class="form-label"></label>
@@ -157,10 +157,10 @@
                     <tr>
                         <td>
                             <input type="hidden" asp-for="Items[i].Id" />
-                            <select asp-for="Items[i].VarietyId" asp-items="ViewBag.VarietyList" class="form-select" disabled="@(!perms.GetValueOrDefault("ProductType") || lockAll)">
+                            <select asp-for="Items[i].VarietyId" asp-items="ViewBag.VarietyList" class="form-select" disabled="@(!perms.GetValueOrDefault("VarietyId") || lockAll)">
                                 <option value="">-- انتخاب محصول - رقم --</option>
                             </select>
-                            @if (!perms.GetValueOrDefault("ProductType") || lockAll) { <input type="hidden" asp-for="Items[i].VarietyId" /> }
+                            @if (!perms.GetValueOrDefault("VarietyId") || lockAll) { <input type="hidden" asp-for="Items[i].VarietyId" /> }
                         </td>
                         <td>
                             <select asp-for="Items[i].Grade" class="form-select" disabled="@(!perms.GetValueOrDefault("Grade") || lockAll)">
@@ -173,7 +173,7 @@
                         <td><input asp-for="Items[i].BasketCount" type="number" min="1" class="form-control" readonly="@(!perms.GetValueOrDefault("BasketCount") || lockAll)" /></td>
                         <td>
                             <span class="badge bg-secondary">@(Model.Items[i].BasculTickets?.Count ?? 0) قبض</span>
-                            @if (perms.GetValueOrDefault("ProductType") && perms.GetValueOrDefault("Grade") && perms.GetValueOrDefault("BasketCount") && !lockAll && (Model.Items[i].BasculTickets?.Count ?? 0) == 0)
+                            @if (perms.GetValueOrDefault("VarietyId") && perms.GetValueOrDefault("Grade") && perms.GetValueOrDefault("BasketCount") && !lockAll && (Model.Items[i].BasculTickets?.Count ?? 0) == 0)
                             {
                                 <button type="button" class="btn btn-outline-danger btn-sm remove-sorting-item">حذف</button>
                             }
@@ -183,7 +183,7 @@
                 </tbody>
             </table>
         </div>
-        @if (perms.GetValueOrDefault("ProductType") && perms.GetValueOrDefault("Grade") && perms.GetValueOrDefault("BasketCount") && !lockAll)
+        @if (perms.GetValueOrDefault("VarietyId") && perms.GetValueOrDefault("Grade") && perms.GetValueOrDefault("BasketCount") && !lockAll)
         {
             <div class="d-flex justify-content-start my-2">
                 <button type="button" id="addSortingItem" class="btn btn-outline-success btn-sm">➕ افزودن ردیف رقم/درجه</button>

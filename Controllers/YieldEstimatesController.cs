@@ -1,4 +1,4 @@
-﻿using FruitBilling.Web.Data;
+using FruitBilling.Web.Data;
 using FruitBilling.Web.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -22,7 +22,7 @@ namespace FruitBilling.Web.Controllers
         public async Task<IActionResult> Index(int? cycleId)
         {
             var cycles = await _db.HarvestCycles.AsNoTracking()
-                .OrderByDescending(c => c.Year).ThenByDescending(c => c.CycleNumber)
+                .OrderByDescending(c => c.Year).ThenBy(c => c.Name)
                 .ToListAsync();
             int cid = cycleId ?? (cycles.FirstOrDefault()?.Id ?? 0);
 
@@ -80,7 +80,7 @@ namespace FruitBilling.Web.Controllers
             if (e == null) return NotFound();
 
             ViewBag.Cycles = new SelectList(await _db.HarvestCycles.AsNoTracking()
-                .OrderByDescending(c => c.Year).ThenByDescending(c => c.CycleNumber).ToListAsync(), "Id", "Name", e.HarvestCycleId);
+                .OrderByDescending(c => c.Year).ThenBy(c => c.Name).ToListAsync(), "Id", "Name", e.HarvestCycleId);
             await LoadLookupsAsync(e.VarietyId, e.PlotId);
             return View(e);
         }
