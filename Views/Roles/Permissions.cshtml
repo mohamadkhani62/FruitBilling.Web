@@ -59,6 +59,25 @@
         height: 20px;
         cursor: pointer;
     }
+
+    .perm-toolbar {
+        position: sticky;
+        top: 78px;
+        z-index: 5;
+        background: #fff7e0;
+        border: 1px solid #f1d98a;
+        border-radius: 8px;
+        padding: 10px 14px;
+        margin-bottom: 16px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+
+    .perm-actions button {
+        margin-right: 4px;
+    }
 </style>
 
 <div class="container-custom">
@@ -73,19 +92,35 @@
         @Html.AntiForgeryToken()
         <input type="hidden" name="roleId" value="@roleId" />
 
+        <div class="perm-toolbar">
+            <b>انتخاب همه‌ی بخش‌ها:</b>
+            <button type="button" class="btn btn-sm btn-outline-primary" onclick="setAll(document, 'view')">👁 همه فقط مشاهده</button>
+            <button type="button" class="btn btn-sm btn-outline-success" onclick="setAll(document, 'edit')">✏️ همه مشاهده و ویرایش</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" onclick="setAll(document, 'none')">✖ پاک کردن همه</button>
+        </div>
+
         @{
             int counter = 0;
         }
         @foreach (var resource in resources)
         {
             <div class="resource-block">
-                <div class="resource-title">📄 @resource</div>
+                <div class="resource-title d-flex justify-content-between align-items-center flex-wrap">
+                    <span>📄 @resource</span>
+                    <span class="perm-actions">
+                        <button type="button" class="btn btn-sm btn-outline-primary" onclick="setAll(this.closest('.resource-block'), 'view')">👁 همه مشاهده</button>
+                        <button type="button" class="btn btn-sm btn-outline-success" onclick="setAll(this.closest('.resource-block'), 'edit')">✏️ همه ویرایش</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="setAll(this.closest('.resource-block'), 'none')">✖ هیچ‌کدام</button>
+                    </span>
+                </div>
                 <table>
                     <thead>
                         <tr>
-                            <th style="width: 50%;">نام فیلد</th>
-                            <th style="width: 25%;">مشاهده (View)</th>
-                            <th style="width: 25%;">ویرایش (Edit)</th>
+                            <th style="width: 34%;">نام فیلد</th>
+                            <th style="width: 16.5%;">مشاهده (View) <input type="checkbox" class="checkbox-large head-view" title="انتخاب همه" onchange="toggleColumn(this, 'view')" /></th>
+                            <th style="width: 16.5%;">ویرایش (Edit) <input type="checkbox" class="checkbox-large head-edit" title="انتخاب همه" onchange="toggleColumn(this, 'edit')" /></th>
+                            <th style="width: 16.5%;">حذف (Delete)</th>
+                            <th style='width: 16.5%;'>Cancel</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -95,8 +130,23 @@
                         @foreach (var field in fields)
                         {
                             var perm = permissions.FirstOrDefault(p => p.ResourceName == resource && p.FieldName == field);
-                            var access = perm?.AccessLevel ?? "None";
-                            var canView = access == "View" || access == "Edit";
+                            var access = perm?.AccessLevel;
+
+                            // سازگاری نقش‌های قدیمی با مجوز ProductType
+                            if (perm == null && field == "VarietyId")
+                            {
+                                var legacyPerm = permissions.FirstOrDefault(p =>
+                                    p.ResourceName == resource && p.FieldName == "ProductType");
+                                access = legacyPerm?.AccessLevel;
+                            }
+
+                            access ??= "None";
+                            var isDeleteField = field == "Action_Delete";
+                            var isCancelField = field == "Action_Cancel";
+                            var isApproveField = field == "Action_Approve";
+                            var canDelete = isDeleteField && access == "Delete";
+                            var canCancel = isCancelField && access == "Cancel";
+                            var canView = !isApproveField && (access == "View" || access == "Edit");
                             var canEdit = access == "Edit";
 
                             <tr>
@@ -104,14 +154,28 @@
                                 <td>
                                     <input type="checkbox" class="checkbox-large chk-view"
                                            data-counter="@counter"
-                                           checked="@canView"
+                                           checked="@canView" disabled="@(isDeleteField || isCancelField || isApproveField)"
                                            onchange="updateAccess(@counter)" />
                                 </td>
                                 <td>
                                     <input type="checkbox" class="checkbox-large chk-edit"
                                            data-counter="@counter"
-                                           checked="@canEdit"
+                                           checked="@canEdit" disabled="@(isDeleteField || isCancelField)"
                                            onchange="updateAccess(@counter)" />
+                                </td>
+                                <td>
+                                    <input type="checkbox" class="checkbox-large chk-delete"
+                                           data-counter="@counter"
+                                           checked="@canDelete"
+                                           disabled="@(!isDeleteField)"
+                                           onchange="updateDeleteAccess(@counter)" />
+                                </td>
+                                <td>
+                                    <input type="checkbox" class="checkbox-large chk-cancel"
+                                           data-counter="@counter"
+                                           checked="@canCancel"
+                                           disabled="@(!isCancelField)"
+                                           onchange="updateCancelAccess(@counter)" />
                                 </td>
                             </tr>
 
@@ -135,24 +199,111 @@
 </div>
 
 <script>
+    function updateDeleteAccess(counter) {
+        var deleteChk = document.querySelector(`.chk-delete[data-counter="${counter}"]`);
+        var hidden = document.getElementById(`accessLevel_${counter}`);
+        if (!deleteChk || !hidden) return;
+        hidden.value = deleteChk.checked ? "Delete" : "None";
+    }
+
+    function updateCancelAccess(counter) {
+        var cancelChk = document.querySelector(`.chk-cancel[data-counter="${counter}"]`);
+        var hidden = document.getElementById(`accessLevel_${counter}`);
+        if (!cancelChk || !hidden) return;
+        hidden.value = cancelChk.checked ? "Cancel" : "None";
+    }
+
     function updateAccess(counter) {
         var viewChk = document.querySelector(`.chk-view[data-counter="${counter}"]`);
         var editChk = document.querySelector(`.chk-edit[data-counter="${counter}"]`);
         var hidden = document.getElementById(`accessLevel_${counter}`);
 
-        // اگر ویرایش تیک خورد، مشاهده هم باید تیک بخورد
-        if (editChk.checked) {
-            viewChk.checked = true;
-        }
+        if (!viewChk || !editChk || !hidden) return;
 
         if (editChk.checked) {
+            if (!viewChk.disabled) viewChk.checked = true;
             hidden.value = "Edit";
-        } else if (viewChk.checked) {
+        } else if (!viewChk.disabled && viewChk.checked) {
             hidden.value = "View";
         } else {
             hidden.value = "None";
         }
+
+        syncHeaders(viewChk.closest('.resource-block'));
     }
+
+    // یک ردیف را روی حالت none / view / edit می‌گذارد
+    function applyMode(counter, mode) {
+        var v = document.querySelector('.chk-view[data-counter="' + counter + '"]');
+        var e = document.querySelector('.chk-edit[data-counter="' + counter + '"]');
+
+        if (!v || !e) return;
+
+        if (!v.disabled) {
+            v.checked = (mode === 'view' || mode === 'edit');
+        }
+
+        e.checked = (mode === 'edit');
+        updateAccess(counter);
+    }
+
+    // همه‌ی ردیف‌های یک بخش (یا کل صفحه)
+    function setAll(scope, mode) {
+        scope.querySelectorAll('.chk-edit:not(:disabled)').forEach(function (e) {
+            applyMode(e.getAttribute('data-counter'), mode);
+        });
+    }
+
+    // تیک سرستون «مشاهده» یا «ویرایش»
+    function toggleColumn(head, kind) {
+        var block = head.closest('.resource-block');
+        if (!block) return;
+
+        if (kind === 'edit') {
+            block.querySelectorAll('.chk-edit:not(:disabled)').forEach(function (e) {
+                var c = e.getAttribute('data-counter');
+                var v = block.querySelector('.chk-view[data-counter="' + c + '"]');
+
+                e.checked = head.checked;
+
+                if (head.checked && v && !v.disabled) {
+                    v.checked = true;
+                }
+
+                updateAccess(c);
+            });
+        } else if (kind === 'view') {
+            block.querySelectorAll('.chk-view:not(:disabled)').forEach(function (v) {
+                var c = v.getAttribute('data-counter');
+                var e = block.querySelector('.chk-edit[data-counter="' + c + '"]');
+
+                v.checked = head.checked;
+
+                if (!head.checked && e) {
+                    e.checked = false;
+                }
+
+                updateAccess(c);
+            });
+        }
+
+        syncHeaders(block);
+    }
+
+    // وضعیت تیک سرستون‌ها را با ردیف‌ها هماهنگ می‌کند
+    function syncHeaders(block) {
+        if (!block) return;
+        var views = block.querySelectorAll('.chk-view:not(:disabled)');
+        var edits = block.querySelectorAll('.chk-edit:not(:disabled)');
+        var hv = block.querySelector('.head-view');
+        var he = block.querySelector('.head-edit');
+        if (hv) hv.checked = views.length > 0 && Array.prototype.every.call(views, function (x) { return x.checked; });
+        if (he) he.checked = edits.length > 0 && Array.prototype.every.call(edits, function (x) { return x.checked; });
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.resource-block').forEach(syncHeaders);
+    });
 </script>
 
 @functions {
@@ -161,17 +312,19 @@
         return resource switch
         {
             "ExitPermits" => new List<string> {
-                "PermitNumber", "Date", "FarmId", "PlotId", "ProductType", "HarvestMethod",
+                "PermitNumber", "Date", "FarmId", "PlotId", "ProductType", "VarietyId", "HarvestMethod",
                 "BasketCount", "BasketType", "Destination", "VehiclePlate", "DriverName",
                 "ContractorName", "Description",
                 "TicketNo_Mزرعه", "EmptyWeight_Mزرعه", "GrossWeight_Mزرعه", "NetWeight_Mزرعه",
-                "Action_Approve" // 🆕
+                "Action_Approve", // 🆕
+                "Action_Delete", "Action_Cancel"
             },
             "SortingExitPermits" => new List<string> {
-                "PermitNumber", "Date", "BasketCount", "ProductType", "Grade", "FarmName",
+                "PermitNumber", "Date", "BasketCount", "ProductType", "VarietyId", "Grade", "FarmName",
                 "VehiclePlate", "Destination", "SaleType", "Source", "SortingContractor", "MovementType", "Description",
                 "TicketNo_Sort", "BasketCount_Sort", "EmptyWeight_Sort", "GrossWeight_Sort",
-                "Action_Approve" // وزن خالص فقط محاسبه می‌شود
+                "Action_Approve", // وزن خالص فقط محاسبه می‌شود
+                "Action_Delete", "Action_Cancel"
             },
             "Farms" => new List<string> { "Name", "Description", "CoordinatesJson", "AreaHectare" },
             "Plots" => new List<string> { "Name", "CoordinatesJson", "AreaHectare", "SectionCount", "SectionGapMeters" },
@@ -184,12 +337,17 @@
     // 🆕 برای نمایش نام زیبا در جدول
     string GetFieldDisplayName(string field)
     {
+        if (field == "VarietyId") return "رقم محصول";
         if (field == "Action_Approve") return "✅ اجازه تأیید رکورد";
+        if (field == "Action_Delete") return "🗑️ اجازه حذف برگ";
+        if (field == "Action_Cancel") return "اجازه ابطال برگ (Cancel)";
         if (field == "TicketNo_Sort") return "سورتینگ - شماره قبض باسکول";
         if (field == "BasketCount_Sort") return "سورتینگ - تعداد سبد قبض";
         if (field == "EmptyWeight_Sort") return "سورتینگ - وزن خالی قبض";
         if (field == "GrossWeight_Sort") return "سورتینگ - وزن پر قبض";
         if (field.Contains("_Mزرعه")) return "قبض باسکول (مزرعه) - " + field.Replace("_Mزرعه", "");
+        if (field.Contains("_Sort")) return "قبض باسکول (سورتینگ) - " + field.Replace("_Sort", "");
+        if (field == "MovementType") return "نوع خروج";
         return field;
     }
 }
