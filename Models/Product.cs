@@ -22,6 +22,13 @@ namespace FruitBilling.Web.Models
         [Display(Name = "توضیحات")]
         public string? Description { get; set; }
 
+        // حدهای صافی فروش (در صفحه‌ی «تنظیمات صافی» تنظیم می‌شود)
+        [Display(Name = "حداکثر افت مجاز حمل (٪)")]
+        public decimal? AllowedLossPercent { get; set; }
+
+        [Display(Name = "حداکثر کمیسیون مجاز (٪)")]
+        public decimal? MaxCommissionPercent { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.Now;
 
         public List<ProductVariety> Varieties { get; set; } = new();

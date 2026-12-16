@@ -1,4 +1,4 @@
-﻿using FruitBilling.Web.Data;
+using FruitBilling.Web.Data;
 using FruitBilling.Web.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -132,7 +132,7 @@ namespace FruitBilling.Web.Controllers
         {
             var cycles = await _db.HarvestCycles.AsNoTracking()
                 .OrderByDescending(c => c.Year)
-                .ThenByDescending(c => c.CycleNumber)
+                .ThenBy(c => c.Name)
                 .ToListAsync();
             var cycleById = cycles.ToDictionary(c => c.Id);
 
@@ -145,7 +145,7 @@ namespace FruitBilling.Web.Controllers
             string? farmKey = string.IsNullOrWhiteSpace(farm) ? null : Norm(farm);
 
             // ---------- بارگذاری ----------
-            var farmAll = await _db.FruitExitPermits.AsNoTracking().Select(p => new FRow
+            var farmAll = await _db.FruitExitPermits.AsNoTracking().Where(p => !p.IsCancelled).Select(p => new FRow
             {
                 Id = p.Id,
                 Number = p.PermitNumber,
@@ -170,7 +170,7 @@ namespace FruitBilling.Web.Controllers
                 Kg = p.BasculTickets.Sum(t => (int?)t.NetWeight) ?? 0
             }).ToListAsync();
 
-            var sortAll = await _db.SortingExitPermits.AsNoTracking().Select(p => new SRow
+            var sortAll = await _db.SortingExitPermits.AsNoTracking().Where(p => !p.IsCancelled).Select(p => new SRow
             {
                 Id = p.Id,
                 Number = p.PermitNumber,
@@ -530,11 +530,10 @@ namespace FruitBilling.Web.Controllers
                 {
                     Name = Cy(g.Key)?.Name ?? "بدون دوره",
                     Year = Cy(g.Key)?.Year ?? 0,
-                    Num = Cy(g.Key)?.CycleNumber ?? 0,
                     Kg = g.Sum(x => (decimal)x.Kg),
                     Cnt = g.Count()
                 })
-                .OrderBy(x => x.Year).ThenBy(x => x.Num)
+                .OrderBy(x => x.Year).ThenBy(x => x.Name)
                 .ToList();
 
             if (byCycle.Count > 0)

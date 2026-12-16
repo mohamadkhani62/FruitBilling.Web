@@ -1,0 +1,40 @@
+﻿@model DailyPrice
+@{
+    ViewData["Title"] = "ویرایش نرخ";
+    var price = Model.PricePerKg.ToString("0", System.Globalization.CultureInfo.InvariantCulture);
+}
+<style>
+    body { direction: rtl; font-family: Tahoma; }
+</style>
+
+<h2>✏️ ویرایش نرخ روز</h2>
+
+@if (TempData["Warning"] != null)
+{
+    <div class="alert alert-warning" style="font-weight:bold;">⚠️ @TempData["Warning"]</div>
+}
+
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="card p-4" style="max-width:700px;">
+    @Html.AntiForgeryToken()
+    <div class="mb-3"><label class="form-label">تاریخ</label><input name="date" value="@Model.Date" class="form-control" dir="ltr" required /></div>
+    <div class="mb-3">
+        <label class="form-label">محصول</label>
+        <select name="productId" class="form-select" asp-items="(List<SelectListItem>)ViewBag.Products" required></select>
+    </div>
+    <div class="mb-3">
+        <label class="form-label">درجه (خالی = همه‌ی درجه‌ها)</label>
+        <input name="grade" value="@Model.Grade" list="gradeList" class="form-control" maxlength="50" />
+        <datalist id="gradeList">
+            @foreach (var g in (List<string>)ViewBag.Grades)
+            {
+                <option value="@g"></option>
+            }
+        </datalist>
+    </div>
+    <div class="mb-3"><label class="form-label">نرخ (ریال/kg)</label><input name="pricePerKg" value="@price" type="number" step="1" min="1" class="form-control" dir="ltr" required /></div>
+    <div class="mb-3"><label class="form-label">توضیح</label><input name="note" value="@Model.Note" class="form-control" maxlength="300" /></div>
+    <div>
+        <button class="btn btn-primary">💾 ذخیره</button>
+        <a asp-action="Index" class="btn btn-secondary">بازگشت</a>
+    </div>
+</form>

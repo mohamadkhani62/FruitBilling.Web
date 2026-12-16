@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace FruitBilling.Web.Models
@@ -78,6 +78,16 @@ namespace FruitBilling.Web.Models
 
         [Display(Name = "تاریخ ثبت سیستمی")]
         public DateTime CreatedAt { get; set; } = DateTime.Now;
+        // اطلاعات ثبت ابطال
+        public bool IsCancelled { get; set; } = false;
+
+        [StringLength(500)]
+        public string? CancellationReason { get; set; }
+
+        public DateTime? CancelledAt { get; set; }
+
+        [StringLength(450)]
+        public string? CancelledByUserId { get; set; }
 
         // ردیف‌های محصول/رقم در این برگ
         public List<FruitExitPermitItem> Items { get; set; } = new();

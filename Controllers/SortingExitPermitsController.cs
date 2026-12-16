@@ -1,4 +1,4 @@
-﻿using ClosedXML.Excel;
+using ClosedXML.Excel;
 using FruitBilling.Web.Data;
 using FruitBilling.Web.Models;
 using FruitBilling.Web.Services;
@@ -38,7 +38,7 @@ namespace FruitBilling.Web.Controllers
             {
                 var latestCycle = await _db.HarvestCycles.AsNoTracking()
                     .OrderByDescending(x => x.Year)
-                    .ThenByDescending(x => x.CycleNumber)
+                    .ThenBy(x => x.Name)
                     .FirstOrDefaultAsync();
                 cycleId = latestCycle?.Id ?? 0;
             }
@@ -98,7 +98,7 @@ namespace FruitBilling.Web.Controllers
 
             // 🆕 شمارش تعداد در انتظار تأیید (فقط همین دوره)
             var pendingApprovalCount = await FilterByCycle(_db.SortingExitPermits, cid)
-                .CountAsync(p => p.Status == "توزین شده");
+                .CountAsync(p => (p.Status == "در انتظار تأیید" || p.Status == "توزین شده") && !p.IsCancelled);
             ViewBag.PendingApprovalCount = pendingApprovalCount;
 
             return View(items);
@@ -115,7 +115,9 @@ namespace FruitBilling.Web.Controllers
 
             // 🆕 قانون: اگر کاربر هیچ دسترسی ویرایشی ندارد، اجازه ایجاد هم ندارد
             var perms = await _permissionService.GetEditableFieldsAsync(userId!, "SortingExitPermits", new SortingExitPermit());
-            if (!perms.Values.Any(v => v == true))
+            if (!perms.GetValueOrDefault("VarietyId") ||
+                !perms.GetValueOrDefault("Grade") ||
+                !perms.GetValueOrDefault("BasketCount"))
             {
                 TempData["Warning"] = "شما دسترسی ایجاد برگه خروج سورتینگ را ندارید.";
                 return RedirectToAction(nameof(Index));
@@ -139,7 +141,7 @@ namespace FruitBilling.Web.Controllers
             return View(new SortingExitPermit
             {
                 Date = $"{fa.GetYear(today):0000}/{fa.GetMonth(today):00}/{fa.GetDayOfMonth(today):00}",
-                Status = "در انتظار توزین",
+                Status = "در حال توزین",
                 HarvestCycleId = cycle.Id
             });
         }
@@ -151,7 +153,9 @@ namespace FruitBilling.Web.Controllers
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
             var perms = await _permissionService.GetEditableFieldsAsync(userId!, "SortingExitPermits", model);
-            if (!perms.Values.Any(v => v == true))
+            if (!perms.GetValueOrDefault("VarietyId") ||
+                !perms.GetValueOrDefault("Grade") ||
+                !perms.GetValueOrDefault("BasketCount"))
             {
                 TempData["Warning"] = "شما دسترسی ایجاد برگه را ندارید.";
                 return RedirectToAction(nameof(Index));
@@ -223,12 +227,13 @@ namespace FruitBilling.Web.Controllers
                     .ToListAsync();
                 if (existingPermitNumbers.Any(number => Norm(number) == Norm(normalizedPermitNumber)))
                     ModelState.AddModelError(nameof(model.PermitNumber),
-                        "این شماره مجوز تحویل قبلاً در همین دوره برداشت ثبت شده است.");
+                        "این شماره برگ خروج قبلاً در همین دوره برداشت ثبت شده است.");
             }
 
             if (!ModelState.IsValid)
             {
                 ViewBag.CurrentCycle = cycle;
+                model.Items = items;
                 await LoadVarietiesForCycleAsync(cycle.Id);
                 return View(model);
             }
@@ -237,7 +242,7 @@ namespace FruitBilling.Web.Controllers
             var newPermit = new SortingExitPermit
             {
                 CreatedAt = DateTime.Now,
-                Status = "در انتظار توزین",
+                Status = "در حال توزین",
                 HarvestCycleId = cycle.Id,
                 PermitNumber = normalizedPermitNumber,
                 Date = perms.GetValueOrDefault("Date") ? model.Date : "",
@@ -290,6 +295,12 @@ namespace FruitBilling.Web.Controllers
 
             if (permit == null) return NotFound();
 
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page = page, focusId = id });
+}
+
             // 🆕 فقط مدیر می‌تواند دوره برگه را تغییر دهد (مثلاً انتقال برگه‌های قدیمی به یک دوره)
             if (User.IsInRole("Manager"))
                 await LoadCyclesAsync(permit.HarvestCycleId, includeNone: false);
@@ -310,6 +321,12 @@ namespace FruitBilling.Web.Controllers
                 .Include(p => p.Items).ThenInclude(x => x.BasculTickets)
                 .FirstOrDefaultAsync(p => p.Id == id);
             if (permit == null) return NotFound();
+
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page = page, focusId = id });
+}
 
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
@@ -374,7 +391,7 @@ namespace FruitBilling.Web.Controllers
                 var submittedIds = submitted.Where(x => x.Id > 0).Select(x => x.Id).ToHashSet();
                 var hasNewItems = submitted.Any(x => x.Id == 0);
                 var hasRemovedItems = permit.Items.Any(x => !submittedIds.Contains(x.Id));
-                bool canManageItemRows = perms.GetValueOrDefault("ProductType")
+                bool canManageItemRows = perms.GetValueOrDefault("VarietyId")
                     && perms.GetValueOrDefault("Grade") && perms.GetValueOrDefault("BasketCount");
                 if ((hasNewItems || hasRemovedItems) && !canManageItemRows)
                     ModelState.AddModelError("Items", "برای افزودن یا حذف ردیف، مجوز ویرایش رقم، درجه و تعداد سبد لازم است.");
@@ -427,7 +444,7 @@ namespace FruitBilling.Web.Controllers
                         item.SortingExitPermitId = permit.Id;
                         permit.Items.Add(item);
                     }
-                    if (perms.GetValueOrDefault("ProductType")) item.VarietyId = posted.VarietyId;
+                    if (perms.GetValueOrDefault("VarietyId")) item.VarietyId = posted.VarietyId;
                     if (perms.GetValueOrDefault("Grade")) item.Grade = posted.Grade.Trim();
                     if (perms.GetValueOrDefault("BasketCount")) item.BasketCount = posted.BasketCount;
                 }
@@ -477,7 +494,7 @@ namespace FruitBilling.Web.Controllers
                     .ToListAsync();
                 if (existingPermitNumbers.Any(number => Norm(number) == Norm(permit.PermitNumber)))
                     ModelState.AddModelError(nameof(model.PermitNumber),
-                        "این شماره مجوز تحویل قبلاً در دوره برداشت انتخاب‌شده ثبت شده است.");
+                        "این شماره برگ خروج قبلاً در دوره برداشت انتخاب‌شده ثبت شده است.");
             }
 
             if (!ModelState.IsValid)
@@ -504,28 +521,93 @@ namespace FruitBilling.Web.Controllers
         // ۶. حذف برگه (Delete)
         // ==========================================
         [HttpPost, ValidateAntiForgeryToken]
+        public async Task<IActionResult> Cancel(int id, string? cancellationReason, int? page)
+        {
+            var permit = await _db.SortingExitPermits.FirstOrDefaultAsync(p => p.Id == id);
+            if (permit == null) return NotFound();
+
+            if (permit.IsCancelled)
+            {
+                TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0642\u0628\u0644\u0627\u064B \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page, focusId = id });
+            }
+
+            if (string.IsNullOrWhiteSpace(cancellationReason) || cancellationReason.Trim().Length > 500)
+            {
+                TempData["Warning"] = "\u0639\u0644\u062A \u0627\u0628\u0637\u0627\u0644 \u0631\u0627 \u062F\u0631\u062C \u06A9\u0646\u06CC\u062F (حداکثر ۵۰۰ نویسه).";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page, focusId = id });
+            }
+
+            var userId = _userManager.GetUserId(User);
+            if (string.IsNullOrEmpty(userId)) return Unauthorized();
+
+            if (!await _permissionService.CanCancelAsync(userId, "SortingExitPermits", permit))
+            {
+                TempData["Warning"] = "\u0634\u0645\u0627 \u0627\u062C\u0627\u0632\u0647 \u0627\u0628\u0637\u0627\u0644 \u0627\u06CC\u0646 \u0628\u0631\u06AF \u0633\u0648\u0631\u062A\u06CC\u0646\u06AF \u0631\u0627 \u0646\u062F\u0627\u0631\u06CC\u062F.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page, focusId = id });
+            }
+
+            if (await _db.SettlementLines.AnyAsync(l => l.SortingExitPermitId == id))
+            {
+                TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u062F\u0631 \u0635\u0627\u0641\u06CC \u0641\u0631\u0648\u0634 \u062B\u0628\u062A \u0634\u062F\u0647 \u0648 \u062A\u0627 \u0632\u0645\u0627\u0646 \u0648\u062C\u0648\u062F \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u0635\u0627\u0641\u06CC \u0642\u0627\u0628\u0644 \u0627\u0628\u0637\u0627\u0644 \u0646\u06CC\u0633\u062A.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page, focusId = id });
+            }
+
+            permit.IsCancelled = true;
+            permit.CancellationReason = cancellationReason.Trim();
+            permit.CancelledAt = DateTime.Now;
+            permit.CancelledByUserId = userId;
+
+            await _db.SaveChangesAsync();
+
+            TempData["Msg"] = "\u0628\u0631\u06AF \u062E\u0631\u0648\u062C \u0633\u0648\u0631\u062A\u06CC\u0646\u06AF \u0628\u0627 \u0645\u0648\u0641\u0642\u06CC\u062A \u0627\u0628\u0637\u0627\u0644 \u0634\u062F.";
+            return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, page, focusId = id });
+        }
+
+        [HttpPost, ValidateAntiForgeryToken]
         public async Task<IActionResult> Delete(int id, int? page)
         {
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
-            // 🆕 چک دسترسی: بعد از تأیید، فقط مدیر می‌تواند حذف کند
             var permit = await _db.SortingExitPermits
                 .Include(p => p.BasculTickets)
+                .Include(p => p.Items)
+                    .ThenInclude(item => item.BasculTickets)
                 .FirstOrDefaultAsync(p => p.Id == id);
 
             if (permit == null) return NotFound();
+
+            if (!await _permissionService.CanDeleteAsync(userId, "SortingExitPermits", permit))
+            {
+                TempData["Warning"] = "شما اجازه حذف این برگ خروج سورتینگ را ندارید.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id, page = page });
+            }
+
+            if (await _db.SettlementLines.AnyAsync(l => l.SortingExitPermitId == id))
+            {
+                TempData["Warning"] = "این برگه در یک صافی فروش ثبت شده است؛ ابتدا آن را از صافی حذف کنید.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id, page = page });
+            }
 
             if ((permit.Status == "تأیید فروش" || permit.Status == "تأیید شده توسط فروش")
                 && !User.IsInRole("Manager"))
             {
                 TempData["Warning"] = "این برگه تأیید شده و فقط مدیر می‌تواند آن را حذف کند.";
-                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id });
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id, page = page });
+            }
+
+            bool hasTickets = permit.BasculTickets.Any() ||
+                permit.Items.Any(item => item.BasculTickets.Any());
+
+            if (hasTickets)
+            {
+                TempData["Warning"] = "این برگ خروج دارای قبض باسکول است و امکان حذف آن وجود ندارد.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id, page = page });
             }
 
             int redirectCycleId = permit.HarvestCycleId ?? 0;
 
-            // 🆕 پیدا کردن رکورد قبلی (در همان دوره) برای فوکوس بعد از حذف
             var allIds = await FilterByCycle(_db.SortingExitPermits.AsNoTracking(), redirectCycleId)
                 .OrderBy(p => p.Date).ThenBy(p => p.Id)
                 .Select(p => p.Id)
@@ -551,6 +633,8 @@ namespace FruitBilling.Web.Controllers
         private async Task<Dictionary<string, bool>?> GetTicketPermissionsAsync(string userId, SortingExitPermit permit)
         {
             if (string.IsNullOrEmpty(userId)) return null;
+
+            if (permit.IsCancelled) return null;
 
             // برگه‌ی تأییدشده فقط برای مدیر قابل تغییر است.
             if ((permit.Status == "تأیید فروش" || permit.Status == "تأیید شده توسط فروش") && !User.IsInRole("Manager"))
@@ -759,6 +843,21 @@ namespace FruitBilling.Web.Controllers
                 .FirstOrDefaultAsync(p => p.Id == id);
             if (permit == null) return NotFound();
 
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u062A\u0648\u0632\u06CC\u0646 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = permit.Id });
+}
+            if (permit.Status == "در انتظار تأیید" || permit.Status == "توزین شده")
+            {
+                TempData["Warning"] = "این برگ در انتظار تأیید است و امکان توزین مجدد ندارد.";
+                return RedirectToAction(nameof(Index), new
+                {
+                    cycleId = permit.HarvestCycleId ?? 0,
+                    focusId = permit.Id
+                });
+            }
+
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
             var ticketPermissions = await GetTicketPermissionsAsync(userId, permit);
@@ -783,6 +882,21 @@ namespace FruitBilling.Web.Controllers
                 .Include(p => p.Items).ThenInclude(x => x.BasculTickets)
                 .FirstOrDefaultAsync(p => p.Id == id);
             if (permit == null) return NotFound();
+
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u062A\u0648\u0632\u06CC\u0646 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = permit.Id });
+}
+            if (permit.Status == "در انتظار تأیید" || permit.Status == "توزین شده")
+            {
+                TempData["Warning"] = "این برگ در انتظار تأیید است و امکان توزین مجدد ندارد.";
+                return RedirectToAction(nameof(Index), new
+                {
+                    cycleId = permit.HarvestCycleId ?? 0,
+                    focusId = permit.Id
+                });
+            }
 
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId))
@@ -976,7 +1090,8 @@ namespace FruitBilling.Web.Controllers
                 }
             }
 
-            permit.Status = "توزین شده";
+            if (!isApproved)
+                permit.Status = "در انتظار تأیید";
             await _db.SaveChangesAsync();
             TempData["Msg"] = $"توزین ثبت شد. مجموع وزن خالص: {totalNetWeight:N0} کیلوگرم.";
             return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = permit.Id });
@@ -989,21 +1104,28 @@ namespace FruitBilling.Web.Controllers
             var userId = _userManager.GetUserId(User);
             if (string.IsNullOrEmpty(userId)) return Unauthorized();
 
-            // 🆕 ۲. چک کردن دسترسی تأیید از سیستم دسترسی‌ها
-            if (!await _permissionService.CanApproveAsync(userId, "SortingExitPermits"))
-            {
-                TempData["Warning"] = "شما دسترسی تأیید فروش را ندارید.";
-                return RedirectToAction(nameof(Index), new { cycleId = cycleId, focusId = id });
-            }
-
-            // ۳. پیدا کردن رکورد
+            // ۲. پیدا کردن رکورد
             var permit = await _db.SortingExitPermits.Include(p => p.Items).ThenInclude(x => x.Variety).ThenInclude(v => v.Product)
                 .Include(p => p.Items).ThenInclude(x => x.BasculTickets)
                 .Include(p => p.BasculTickets).FirstOrDefaultAsync(p => p.Id == id);
+
             if (permit == null) return NotFound();
 
+            // ۳. بررسی دسترسی تأیید با توجه به شرایط همین برگه
+            if (!await _permissionService.CanApproveAsync(userId, "SortingExitPermits", permit))
+            {
+                TempData["Warning"] = "شما دسترسی تأیید این برگه را ندارید.";
+                return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id });
+            }
+
+            if (permit.IsCancelled)
+{
+    TempData["Warning"] = "\u0627\u06CC\u0646 \u0628\u0631\u06AF \u0627\u0628\u0637\u0627\u0644 \u0634\u062F\u0647 \u0648 \u0642\u0627\u0628\u0644 \u0648\u06CC\u0631\u0627\u06CC\u0634 \u0646\u06CC\u0633\u062A.";
+    return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = id });
+}
+
             // ۴. بررسی وضعیت و اعتبارسنجی مجدد اطلاعات باسکول پیش از تأیید
-            if (permit.Status == "توزین شده")
+            if (permit.Status == "در انتظار تأیید" || permit.Status == "توزین شده")
             {
                 var validationError = ValidatePermitForSalesApproval(permit);
                 if (validationError != null)
@@ -1023,7 +1145,7 @@ namespace FruitBilling.Web.Controllers
             }
             else
             {
-                TempData["Warning"] = "فقط برگه‌های توزین شده قابل تأیید هستند.";
+                TempData["Warning"] = "فقط برگه‌های در انتظار تأیید قابل تأیید هستند.";
             }
 
             return RedirectToAction(nameof(Index), new { cycleId = permit.HarvestCycleId ?? 0, focusId = permit.Id });
@@ -1048,7 +1170,7 @@ namespace FruitBilling.Web.Controllers
                 .Include(p => p.Items).ThenInclude(x => x.BasculTickets).Include(p => p.BasculTickets).AsQueryable();
             if (cycleId.HasValue) query = FilterByCycle(query, cycleId.Value);
             var permits = await query.OrderBy(p => p.Date).ThenBy(p => p.Id).ToListAsync();
-            var cycles = await _db.HarvestCycles.AsNoTracking().OrderByDescending(x => x.Year).ThenByDescending(x => x.CycleNumber).ToListAsync();
+            var cycles = await _db.HarvestCycles.AsNoTracking().OrderByDescending(x => x.Year).ThenBy(x => x.Name).ToListAsync();
             using var wb = new XLWorkbook();
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             void WriteSheet(string title, List<SortingExitPermit> records)
@@ -1127,7 +1249,7 @@ namespace FruitBilling.Web.Controllers
 
             var cycles = await _db.HarvestCycles.AsNoTracking()
                 .OrderByDescending(x => x.Year)
-                .ThenByDescending(x => x.CycleNumber)
+                .ThenBy(x => x.Name)
                 .ToListAsync();
 
             using var wb = new XLWorkbook();
@@ -1315,7 +1437,7 @@ namespace FruitBilling.Web.Controllers
                             var normalizedNumber = Norm(first.PermitNumber);
                             if (string.IsNullOrWhiteSpace(normalizedNumber))
                             {
-                                rep.AddError($"ردیف‌های {string.Join("، ", permitRows.Select(x => x.RowNumber))}: شماره مجوز تحویل الزامی است؛ این برگه ثبت نشد.");
+                                rep.AddError($"ردیف‌های {string.Join("، ", permitRows.Select(x => x.RowNumber))}: شماره برگ خروج الزامی است؛ این برگه ثبت نشد.");
                                 continue;
                             }
 
@@ -1339,7 +1461,7 @@ namespace FruitBilling.Web.Controllers
                                 MovementType = SortingMovement.Resolve(first.SaleType, first.MovementType),
                                 Description = first.Description,
                                 HarvestCycleId = cycle.Id,
-                                Status = "در انتظار توزین",
+                                Status = "در حال توزین",
                                 CreatedAt = DateTime.Now
                             };
 
@@ -1372,7 +1494,7 @@ namespace FruitBilling.Web.Controllers
                                 }
 
                                 if (permit.BasculTickets.Any())
-                                    permit.Status = "توزین شده";
+                                    permit.Status = "در انتظار تأیید";
                             }
                             else
                             {
@@ -1478,8 +1600,8 @@ namespace FruitBilling.Web.Controllers
                                 {
                                     permit.BasketCount = permit.Items.Sum(x => x.BasketCount);
                                     permit.Status = permit.Items.All(x => x.BasculTickets.Any())
-                                        ? "توزین شده"
-                                        : "در انتظار توزین";
+                                        ? "در انتظار تأیید"
+                                        : "در حال توزین";
                                 }
                             }
 
@@ -1576,7 +1698,7 @@ namespace FruitBilling.Web.Controllers
         // قالب جدید همسان با خروجی اکسل؛ یک سطر برای هر قبض و یک ردیف رقم/درجه
         private static readonly string[] ImportHeaders =
         {
-            "ردیف", "شماره مجوز تحویل", "تاریخ", "مزرعه", "محصول", "رقم", "درجه",
+            "ردیف", "شماره برگ خروج", "تاریخ", "مزرعه", "محصول", "رقم", "درجه",
             "تعداد سبد ردیف", "مقصد", "نوع فروش", "مبدا", "پیمانکار سورت", "پلاک",
             "شماره قبض", "تعداد سبد قبض", "وزن خالی (kg)", "وزن پر (kg)", "وزن خالص (kg)",
             "نوع خروج", "توضیحات"
@@ -1585,7 +1707,7 @@ namespace FruitBilling.Web.Controllers
         // قالب ۱۶ ستونی قبلی فقط برای حفظ ورود داده‌های قدیمی پذیرفته می‌شود.
         private static readonly string[] LegacyImportHeaders =
         {
-            "شماره مجوز تحویل", "تاریخ", "تعداد سبد", "نوع محصول", "درجه", "نام مزرعه",
+            "شماره برگ خروج", "تاریخ", "تعداد سبد", "نوع محصول", "درجه", "نام مزرعه",
             "شماره پلاک", "مقصد", "نوع فروش", "مبدا", "پیمانکار سورت", "توضیحات",
             "شماره قبض باسکول", "وزن خالی (kg)", "وزن پر (kg)", "نوع خروج"
         };
@@ -1594,7 +1716,7 @@ namespace FruitBilling.Web.Controllers
         {
             var cycles = await _db.HarvestCycles.AsNoTracking()
                 .OrderByDescending(x => x.Year)
-                .ThenByDescending(x => x.CycleNumber)
+                .ThenBy(x => x.Name)
                 .ToListAsync();
 
             ViewBag.ImportCycleNames = cycles.Where(x => IsValidSheetName(x.Name)).Select(x => x.Name).ToList();
@@ -1834,7 +1956,7 @@ namespace FruitBilling.Web.Controllers
             return rows;
         }
 
-        // هر شماره مجوز تحویل در یک دوره فقط یک برگه است؛ ردیف‌ها می‌توانند رقم/درجه‌های متفاوت داشته باشند.
+        // هر شماره برگ خروج در یک دوره فقط یک برگه است؛ ردیف‌ها می‌توانند رقم/درجه‌های متفاوت داشته باشند.
         private static List<(ImportRow Head, List<ImportRow> Rows)> MergeGroups(List<ImportRow> rows, SheetImportReport rep)
         {
             var result = new List<(ImportRow, List<ImportRow>)>();
@@ -1912,7 +2034,7 @@ namespace FruitBilling.Web.Controllers
 
             // 🆕 فیلتر بر اساس وضعیت، تاریخ و دوره
             var query = _db.SortingExitPermits
-                .Where(p => p.Status == "توزین شده");
+                .Where(p => (p.Status == "در انتظار تأیید" || p.Status == "توزین شده") && !p.IsCancelled);
 
             if (cycleId.HasValue)
                 query = FilterByCycle(query, cycleId.Value);
@@ -1929,7 +2051,7 @@ namespace FruitBilling.Web.Controllers
 
             if (!permits.Any())
             {
-                TempData["Warning"] = "هیچ برگه‌ای در وضعیت «توزین شده» برای تأیید وجود ندارد.";
+                TempData["Warning"] = "هیچ برگه‌ای در وضعیت «در انتظار تأیید» برای تأیید وجود ندارد.";
                 return RedirectToAction(nameof(Index), new { cycleId = cycleId });
             }
 
@@ -1938,7 +2060,21 @@ namespace FruitBilling.Web.Controllers
             var invalidPermits = new List<(int Id, string Reason)>();
             foreach (var permit in permits)
             {
+                // بررسی مجوز و محدودیت‌های دسترسی برای همین رکورد
+                var canApproveRecord = await _permissionService.CanApproveAsync(
+                    userId!, "SortingExitPermits", permit);
+
+                if (!canApproveRecord)
+                {
+                    invalidPermits.Add((
+                        permit.Id,
+                        "شرایط دسترسی یا قفل فعال اجازه تأیید این برگه را نمی‌دهد."
+                    ));
+                    continue;
+                }
+
                 var validationError = ValidatePermitForSalesApproval(permit);
+
                 if (validationError == null)
                     validPermits.Add(permit);
                 else
@@ -2080,7 +2216,7 @@ namespace FruitBilling.Web.Controllers
         {
             var cycles = await _db.HarvestCycles.AsNoTracking()
                 .OrderByDescending(x => x.Year)
-                .ThenByDescending(x => x.CycleNumber)
+                .ThenBy(x => x.Name)
                 .ToListAsync();
 
             var items = cycles

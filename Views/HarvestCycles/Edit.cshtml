@@ -1,4 +1,4 @@
-﻿@model FruitBilling.Web.Models.HarvestCycle
+@model FruitBilling.Web.Models.HarvestCycle
 @{
     ViewData["Title"] = "ویرایش دوره برداشت";
 }
@@ -17,13 +17,9 @@
                 <input asp-for="Name" class="form-control" />
                 <span asp-validation-for="Name" class="text-danger"></span>
             </div>
-            <div class="col-md-3 mb-3">
+                        <div class="col-md-6 mb-3">
                 <label asp-for="Year" class="form-label fw-bold"></label>
                 <input asp-for="Year" class="form-control" type="number" />
-            </div>
-            <div class="col-md-3 mb-3">
-                <label asp-for="CycleNumber" class="form-label fw-bold"></label>
-                <input asp-for="CycleNumber" class="form-control" type="number" min="1" max="3" />
             </div>
 
             <!-- انتخاب چندگونه‌ای -->
@@ -37,11 +33,11 @@
 
             <div class="col-md-6 mb-3">
                 <label asp-for="StartDate" class="form-label fw-bold"></label>
-                <input asp-for="StartDate" class="form-control" />
+                <input asp-for="StartDate" class="form-control persian-datepicker" />
             </div>
             <div class="col-md-6 mb-3">
                 <label asp-for="EndDate" class="form-label fw-bold"></label>
-                <input asp-for="EndDate" class="form-control" />
+                <input asp-for="EndDate" class="form-control persian-datepicker" />
             </div>
         </div>
 

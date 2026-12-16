@@ -1,0 +1,69 @@
+﻿@model List<Buyer>
+@{
+    ViewData["Title"] = "بارفروش‌ها";
+    bool canEdit = User.IsInRole("Manager") || User.IsInRole("SalesManager");
+    bool isManager = User.IsInRole("Manager");
+}
+<style>
+    body { direction: rtl; font-family: Tahoma; }
+</style>
+
+<h2>🏪 بارفروش‌ها و خریداران</h2>
+
+@if (TempData["Msg"] != null)
+{
+    <div class="alert alert-success">@TempData["Msg"]</div>
+}
+@if (TempData["Warning"] != null)
+{
+    <div class="alert alert-warning" style="font-weight:bold;">⚠️ @TempData["Warning"]</div>
+}
+
+@if (canEdit)
+{
+    <form asp-action="Create" method="post" class="card p-3 mb-3">
+        @Html.AntiForgeryToken()
+        <h6>➕ ثبت بارفروش جدید</h6>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3"><label class="form-label small mb-1">نام</label><input name="name" class="form-control" required maxlength="150" /></div>
+            <div class="col-md-3"><label class="form-label small mb-1">شهر / میدان</label><input name="city" class="form-control" maxlength="100" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">کمیسیون پیش‌فرض (٪)</label><input name="defaultCommissionPercent" type="number" step="0.01" min="0" max="100" class="form-control" dir="ltr" /></div>
+            <div class="col-md-2"><label class="form-label small mb-1">تلفن</label><input name="phone" class="form-control" maxlength="30" dir="ltr" /></div>
+            <div class="col-md-2"><button class="btn btn-primary w-100">ثبت</button></div>
+        </div>
+    </form>
+}
+
+<table class="table table-bordered table-hover bg-white">
+    <thead class="table-light">
+        <tr><th>نام</th><th>شهر / میدان</th><th>کمیسیون پیش‌فرض</th><th>تلفن</th>@if (canEdit) { <th>عملیات</th> }</tr>
+    </thead>
+    <tbody>
+        @if (!Model.Any())
+        {
+            <tr><td colspan="5" class="text-muted">هنوز بارفروشی ثبت نشده است.</td></tr>
+        }
+        @foreach (var b in Model)
+        {
+            <tr>
+                <td>@b.Name</td>
+                <td>@b.City</td>
+                <td>@(b.DefaultCommissionPercent.HasValue ? b.DefaultCommissionPercent.Value.ToString("0.##") + "%" : "—")</td>
+                <td>@b.Phone</td>
+                @if (canEdit)
+                {
+                    <td>
+                        <a asp-action="Edit" asp-route-id="@b.Id" class="btn btn-sm btn-primary">✏️</a>
+                        @if (isManager)
+                        {
+                            <form asp-action="Delete" asp-route-id="@b.Id" method="post" style="display:inline" onsubmit="return confirm('این بارفروش حذف شود؟');">
+                                @Html.AntiForgeryToken()
+                                <button class="btn btn-sm btn-danger">🗑</button>
+                            </form>
+                        }
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
